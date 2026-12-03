@@ -4,6 +4,9 @@ All notable changes to this project will be documented in this file.
 
 ## [Unreleased]
 
+### Tested
+- Phase 1 on the Pi 5: `rp1` from `f1c68d1` loaded and unloaded 20 of 20 times with `rp1fan` running; chip identifier `0x20001927` every time, fan tachometer above 5600 RPM after every unload, no `rp1fan` read errors, register dump unchanged except the fan pin's input level. `tools/rp1peek` loads and unloads cleanly.
+
 ### Added
 - Repository created.
 - `rp1` bus module: attaches below the ACPI container `\_SB_.RP1B`, takes the window base from `PBAR`, checks the chip identifier, publishes `dev.rp1.N.chipid` and `dev.rp1.N.base`, creates the `gpio` child with its nine register ranges. Reads RP1 registers only. Not yet run on a board.

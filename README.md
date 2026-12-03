@@ -1,13 +1,13 @@
 <h1 align="center">freebsd-rpi-rp1</h1>
 
-<p align="center">FreeBSD 15.1 loadable modules for the RP1 I/O chip of the Raspberry Pi 5: GPIO, Ethernet, PWM, UARTs, I2C, SPI. <b>Written and host-tested, not run on a board.</b></p>
+<p align="center">FreeBSD 15.1 loadable modules for the RP1 I/O chip of the Raspberry Pi 5: GPIO, Ethernet, PWM, UARTs, I2C, SPI. <b>Written and host-tested; the bus module <code>rp1</code> passes its board test, the function modules have not run on a board yet.</b></p>
 
 <p align="center">
   <img alt="Licence BSD-2-Clause" src="https://img.shields.io/badge/licence-BSD--2--Clause-6E7781?style=flat-square&labelColor=1f2328">
   <img alt="FreeBSD 15.1 arm64" src="https://img.shields.io/badge/FreeBSD-15.1%20arm64-AB2B28?style=flat-square&labelColor=1f2328&logo=freebsd&logoColor=white">
   <img alt="Version 0.1.0-dev, unreleased" src="https://img.shields.io/badge/version-0.1.0--dev%20(unreleased)-6E7781?style=flat-square&labelColor=1f2328">
   <img alt="Host test line coverage 100%" src="https://img.shields.io/badge/host%20tests-100%25%20lines-1A7F37?style=flat-square&labelColor=1f2328">
-  <img alt="Board: not tested" src="https://img.shields.io/badge/board-not%20tested-9A6700?style=flat-square&labelColor=1f2328">
+  <img alt="Board: phase 1 of 7" src="https://img.shields.io/badge/board-phase%201%20of%207-9A6700?style=flat-square&labelColor=1f2328">
 </p>
 
 On a Raspberry Pi 5 most of the board's I/O sits behind the RP1 chip. FreeBSD 15.1 GENERIC, started through UEFI firmware, drives only its USB controllers. This repository adds the rest as loadable modules for stock GENERIC, with no kernel rebuild: one bus module, `rp1`, that owns the chip, and one module per function on top of it. How the board looks without them: [docs/background.md](docs/background.md).
@@ -50,7 +50,7 @@ Loading changes nothing in the fan's PWM channel; after any unload the fan keeps
 
 ## Status
 
-No module of the driver has run on a board yet. The firmware's register state has been read on the board with `tools/rp1peek` (a read-only module, `make -C tools/rp1peek`, then `kldload ./rp1peek.ko; sysctl -n debug.rp1peek.dump; kldunload rp1peek`); what that settled is marked **[M]**, the rest **[U]**. Each document carries its own board procedure:
+On the board, `rp1` loads and unloads 20 of 20 times with the fan module running and the fan spinning after every unload (phase 1, [docs/bus-design.md](docs/bus-design.md)); no function module has run on a board yet. The firmware's register state has been read on the board with `tools/rp1peek` (a read-only module, `make -C tools/rp1peek`, then `kldload ./rp1peek.ko; sysctl -n debug.rp1peek.dump; kldunload rp1peek`); what that settled is marked **[M]**, the rest **[U]**. Each document carries its own board procedure:
 
 - [docs/hardware.md](docs/hardware.md), [docs/clocks.md](docs/clocks.md), [docs/interrupts.md](docs/interrupts.md): reads and checks (phase 0a, clocks, C1/C2).
 - [docs/gpio.md](docs/gpio.md): jumper test and edge counting.

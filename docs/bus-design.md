@@ -90,6 +90,8 @@ Without `PINT`, `rp1` still attaches; children then get `ENXIO` from `bus_setup_
 - `rp1gpio` serves all 54 pins through `gpio(4)`: bank 0 (GPIO 0-27, the 40-pin header) and banks 1 and 2 (GPIO 28-53). The fan pin (GPIO 45 **[M]**) is refused with `EPERM` and never written or restored, because `rp1fan` drives it. Pin function and edge counting cover bank 0 only. GPIO 32, thought to be the Ethernet PHY reset **[U]**, is writable like the other pins ([gpio.md](gpio.md)).
 - Unloading any module of this repository leaves the fan running.
 
+Phase 1 on the board **[M]**: `rp1` built from commit `f1c68d1` on the Pi 5 (FreeBSD 15.1 GENERIC), loaded and unloaded 20 of 20 times with `rp1fan` loaded and the fan held at speed 125 of 255. Every cycle: `kldload` 0, `dev.rp1.0.chipid` = `0x20001927`, `kldunload` 0, the module gone from `kldstat`, the fan's tachometer at 5638 to 6101 RPM three seconds after the unload, `hw.rp1fan.invalid_reads` 0. `dmesg` has exactly three lines per cycle (attach, `chip 0x20001927, window at 0x1f00000000`, `detached`). A `rp1peek` dump before and after the 20 cycles differs in one place only: bit 11 of the bank 2 RIO input words (`0x0e8008`, `0x0e800c`), the level of GPIO45, the fan's PWM output, which `rp1peek` samples at a random point of the PWM period. That the flip comes from the PWM and not from `rp1` is inferred, not measured: `rp1` writes nothing in the RIO blocks. `rp1peek` itself loads, dumps and unloads cleanly.
+
 ## Start and stop
 
 | Start step | Mirrored stop step |

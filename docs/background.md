@@ -42,3 +42,5 @@ Two ACPI PCIe host bridges, `\_SB_.PCI0` and `\_SB_.PCI2`, are present and disab
 `rp1fan`, the fan module from the separate fan repository, is loaded on the board **[M]** and runs the fan through RP1's PWM block. It maps physical memory by fixed address, reads the chip identifier and writes one clock divider, one PWM channel and one pin's function. It uses no interrupt. [hardware.md](hardware.md) lists the addresses it relies on.
 
 That is the proof that the registers of RP1 are reachable from a module on stock GENERIC, with the firmware's set-up left as it is.
+
+Since phase 1 the board's `/boot/modules` also holds `rp1.ko` from this repository **[M]**. Nothing loads it at boot (no `kld_list` entry, no PnP data for `devmatch`), so the state above is unchanged until `kldload rp1`.
