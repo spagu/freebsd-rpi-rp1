@@ -44,6 +44,7 @@ All notable changes to this project will be documented in this file.
 - README rewritten: module table, build, test and status.
 
 ### Fixed
+- `rp1gpio`: did not build on the board, `ofw_bus_if.h` was missing from SRCS. `make buildcheck` generates every interface header for all modules and missed it. All eight modules (`rp1`, `rp1gpio`, `rp1pwm`, `rp1eth`, `rp1uart`, `rp1iic`, `rp1spi`, `rp1peek`) now build on the Pi 5 under 15.1 with `-Werror` and no warnings [M].
 - `rp1gpio`: a pin changed with `gpioctl -c` kept its new function, direction and pulls after unload; detach now restores OE, CTRL, pad and pulls, and the firmware's IRQMASK bits, which the edge teardown used to clear.
 - `rp1`: a child that borrowed the OF devinfo and was deleted without returning it blocked every later borrower with `EBUSY`; the interrupt-enable mask is published with release semantics, so a filter on another CPU never sees a vector before its event.
 - `rp1pwm`: without a known rate PWM1 assumed 50 MHz instead of the 6144000 Hz it is started at; rates above `UINT32_MAX` are refused; a failed `pwmbus` child fails the attach.
