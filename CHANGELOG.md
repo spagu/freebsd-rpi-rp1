@@ -5,6 +5,12 @@ All notable changes to this project will be documented in this file.
 ## [Unreleased]
 
 ### Tested
+- Phase 2 on the Pi 5: `dev.rp1.0.clock` equals the raw clock registers for 28 of 28 generators; `rp1ClockEnable`/`rp1ClockDisable` set and clear bit 11 on 15 stopped generators and restore their CTRL word exactly; bit 28 reads as "running"; generators 1 and 2 have no enable bit at 11.
+- Phase 3 on the Pi 5: `rp1gpio` lists 54 pins, refuses the fan pin, reads back 100 of 100 levels on a header pin through its own pad, restores every pin exactly at unload; RIO OUT is at `0x00` and OE at `0x04`; the `led(4)` device switches and flashes pin 30.
+- Phase 4 on the Pi 5: 250 of 250 GPIO edges counted with one shared-line interrupt each, with and without `hw.rp1.iack`; USB unaffected.
+- Phase 5 on the Pi 5: `rp1eth` with a BCM54213PE PHY at MDIO address 1, link at 1000 Mbit/s full duplex, DHCP, 100 MiB transferred both ways with equal SHA-256, 20 of 20 load and unload cycles each with a lease.
+- Phase 6 on the Pi 5: PWM1 through `rp1pwm` with `rp1fan` from branch `rp1pwm-client` as its client, loaded without a reboot; the duty on the fan pin matches 1 - speed/255 within the sampling error at four speeds, as with `rp1fan` 0.1.0; `rp1pwm` refuses to unload while the client holds it; the fan runs on at full speed after every unload. PWM0 does not run: its clock generator is not known.
+- Phase 7 on the Pi 5, without wires on the header: all UARTs, I2C and SPI controllers attach; UART0 sends 9600 bytes with every edge counted; SPI0 clocks 8192 of 8192 bits at the requested rate with one interrupt per transfer; an I2C1 scan drives SCL and interrupts; all seven modules load and unload together 20 of 20 times with the fan running. The loop-backs and an I2C device are not done.
 - Phase 1 on the Pi 5: `rp1` from `f1c68d1` loaded and unloaded 20 of 20 times with `rp1fan` running; chip identifier `0x20001927` every time, fan tachometer above 5600 RPM after every unload, no `rp1fan` read errors, register dump unchanged except the fan pin's input level. `tools/rp1peek` loads and unloads cleanly.
 
 ### Added
@@ -36,6 +42,10 @@ All notable changes to this project will be documented in this file.
 - Phase 0a on the board: `PBAR`, `PINT`, the shared interrupt line, the vector registers, the clock generators, the three PLLs, the resets block and the pins of all three banks as the firmware leaves them, written into [docs/hardware.md](docs/hardware.md), [docs/clocks.md](docs/clocks.md), [docs/gpio.md](docs/gpio.md) and [docs/interrupts.md](docs/interrupts.md).
 
 ### Changed
+- `rp1eth` takes the Ethernet PHY out of reset: RP1 GPIO32, active low, driven through `rp1gpio` before `cgem`'s attach and put back in reset after its detach. `rp1eth` now depends on `rp1gpio`. Without it no PHY answers on MDIO.
+- `rp1gpio` exports `rp1gpioPinOut()`, a plain output level on any pin but the fan's for other modules, gated against detach like `rp1gpioPinFunc()`.
+- `rp1` maps `RP1_CLK_UART` to clock generator 4 by default (50 MHz, measured); before, `rp1uart` assumed 48 MHz and the UARTs ran 4% fast. An unset `hw.rp1.clock.*` tunable keeps the default, -1 removes it.
+- Documents and manual pages carry the board results of phases 2 to 7; `clk_sys` is 200 MHz as measured, its generator still unknown.
 - [docs/hardware.md](docs/hardware.md) and [docs/plan.md](docs/plan.md): facts re-sourced to the RP1 datasheet, the UEFI firmware and the FreeBSD tree; the working assumptions carry the outcome of phase 0.
 - [docs/background.md](docs/background.md): what FreeBSD 15.1 GENERIC attaches on a Raspberry Pi 5 and what it leaves without a driver, measured on a board.
 - [docs/hardware.md](docs/hardware.md): what is known about the RP1 chip, each item marked measured, read in a source or unverified.

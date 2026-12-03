@@ -54,7 +54,8 @@ rp1ClkAttach(struct rp1Softc *sc)
 	for (i = 0; i < RP1_CLK_COUNT; i++) {
 		if (rp1ClkTunable[i] == NULL)
 			continue;
-		gen = RP1_CLK_GEN_NONE;
+		/* Unset keeps the default; -1 takes a default away. */
+		gen = sc->clkMap[i];
 		TUNABLE_INT_FETCH(rp1ClkTunable[i], &gen);
 		sc->clkMap[i] = rp1ClkMapValue(gen);
 	}

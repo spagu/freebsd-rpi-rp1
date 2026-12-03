@@ -15,9 +15,10 @@
  * Every cgem method (MII, detach internals) is inherited; rp1eth adds
  * only probe, and wraps attach and detach:
  *
- *   attach: eth_cfg set up (rp1eth_cfg.c), OF node lent (rp1eth_of.c),
- *           cgem's attach, OF node taken back
- *   detach: cgem's detach, eth_cfg put back
+ *   attach: eth_cfg set up and the PHY out of reset through rp1gpio
+ *           (rp1eth_cfg.c), OF node lent (rp1eth_of.c), cgem's attach,
+ *           OF node taken back
+ *   detach: cgem's detach, PHY back in reset, eth_cfg put back
  *
  * rp1 is unchanged but for rp1OfwSetDevinfo() (driver/rp1/rp1_ofw.c).
  * docs/ethernet.md has the design and the board checks.
@@ -67,8 +68,8 @@ rp1ethProbe(device_t dev)
 /*
  * cgem attaches even when no PHY answers on MDIO: mii_attach() fails, cgem
  * prints one warning and the interface has no media and no link state.
- * The PHY part, its address and its reset line are unverified on this
- * board, so say what that means and where to look.
+ * On the Pi 5 the PHY answers at address 1 once GPIO32 is high [M], so
+ * this means rp1gpio was missing or the reset did not take.
  */
 static void
 rp1ethPhyCheck(device_t dev)
@@ -85,9 +86,8 @@ rp1ethPhyCheck(device_t dev)
 			found = true;
 	free(kids, M_TEMP);
 	if (!found)
-		device_printf(dev, "no PHY answered on MDIO; the PHY may be "
-		    "held in reset (reset line unverified), see "
-		    "docs/ethernet.md\n");
+		device_printf(dev, "no PHY answered on MDIO; is it out of "
+		    "reset (GPIO32 high)? see docs/ethernet.md\n");
 }
 
 static int
@@ -114,6 +114,7 @@ rp1ethAttach(device_t dev)
 	error = rp1ethCfgAttach(dev, st, txDelay);
 	if (error != 0)
 		goto fail;
+	rp1ethPhyResetRelease(dev, st);
 	error = rp1ethOfLend(dev, phyMode, &of);
 	if (error != 0)
 		goto fail;
@@ -125,6 +126,7 @@ rp1ethAttach(device_t dev)
 	return (0);
 
 fail:
+	rp1ethPhyResetAssert(dev, st);
 	rp1ethCfgDetach(dev, st);
 	st->dev = NULL;
 	return (error);
@@ -140,6 +142,7 @@ rp1ethDetach(device_t dev)
 	error = rp1ethBaseCall(dev, &device_detach_desc);
 	if (error != 0)
 		return (error);
+	rp1ethPhyResetAssert(dev, st);
 	rp1ethCfgDetach(dev, st);
 	st->dev = NULL;
 	return (0);
@@ -206,4 +209,5 @@ DRIVER_MODULE_ORDERED(rp1eth, rp1, rp1ethDriver, rp1ethModevent, NULL,
     SI_ORDER_ANY);
 MODULE_DEPEND(rp1eth, rp1, RP1_BUS_VERSION, RP1_BUS_VERSION,
     RP1_BUS_VERSION);
+MODULE_DEPEND(rp1eth, rp1gpio, 1, 1, 1);
 MODULE_VERSION(rp1eth, 1);

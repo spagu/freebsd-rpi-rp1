@@ -25,7 +25,19 @@ struct rp1ethState {
 	struct resource		*cfgRes;	/* eth_cfg, memory rid 1 */
 	struct rp1ethCfgPlan	plan;		/* written to eth_cfg */
 	bool			planApplied;
+	device_t		gpioDev;	/* rp1gpio, PHY out of reset */
 };
+
+/*
+ * The PHY's reset line: RP1 GPIO32 (bank 1, entry 4), active low [M]
+ * (docs/ethernet.md).  The firmware leaves it undriven with its pad's
+ * pull-down on, so the PHY stays in reset until rp1eth drives it high.
+ * Hold low, then wait after the release before cgem probes MDIO; both
+ * times are not from a datasheet [U] and are long enough on the board.
+ */
+#define	RP1ETH_PHY_RESET_PIN	32
+#define	RP1ETH_PHY_RESET_LOW_MS	10
+#define	RP1ETH_PHY_RESET_WAIT_MS	150
 
 /* The Open Firmware layer as rp1eth borrows it around cgem's attach. */
 struct rp1ethOf {
@@ -39,6 +51,10 @@ struct rp1ethOf {
 /* eth_cfg (rp1eth_cfg.c); detach is safe after any attach. */
 int	rp1ethCfgAttach(device_t dev, struct rp1ethState *st, int txDelay);
 void	rp1ethCfgDetach(device_t dev, struct rp1ethState *st);
+
+/* The PHY reset (rp1eth_cfg.c); out is safe after any in. */
+void	rp1ethPhyResetRelease(device_t dev, struct rp1ethState *st);
+void	rp1ethPhyResetAssert(device_t dev, struct rp1ethState *st);
 
 /* The OF node (rp1eth_of.c); return is safe after any lend. */
 int	rp1ethOfLend(device_t dev, const char *phyMode, struct rp1ethOf *of);

@@ -54,7 +54,7 @@ PWM1 is shared with `rp1fan`: its channel 3 drives the fan **[M]**, and `PWM1 + 
 
 ## Board test procedure
 
-Not run; 0 of 7 done.
+Run on the board: steps 1, 4, 5 (without a reboot, see results), 6 and 7 pass; steps 2 and 3 wait for `clk_pwm0`, which runs only once its generator is found ([clocks.md](clocks.md)).
 
 | # | Step | Expected |
 | --- | --- | --- |
@@ -65,3 +65,23 @@ Not run; 0 of 7 done.
 | 5 | reboot with `hw.rp1.pwm1=1`, `rp1fan` from branch `rp1pwm-client` in `kld_list` | `pwmN: PWM1, clk_pwm 6144003 Hz`, `rp1fan: fan on pwmbusN channel 3`; `dev.rp1.0.clock.7` `0x840`, 8, `0x23550000` |
 | 6 | `hw.rp1fan.manual` 255, 125, 75, 0 | `hw.rp1fan.rpm` near 9649, 5995, 3574, 0 (0.1.0's values **[M]**) |
 | 7 | `kldunload rp1pwm` with `rp1fan` loaded; then `kldunload rp1fan rp1pwm rp1` | first refused; then the fan keeps running at full speed after each |
+
+## Board results
+
+All **[M]**, Pi 5, `rp1fan` running unless said otherwise. No logic analyser: the duty is the share of `gpioctl` reads of the pin that return 1 (400 reads at random phase, about ±2.5 %), and the frequency the edge counter of `rp1gpio` ([gpio.md](gpio.md)).
+
+- **Step 1.** `pwm0: PWM0, clk_pwm 50000000 Hz (assumed)`, `pwmbus0`, `pwmc0.0` to `pwmc0.3`; the fan unchanged.
+- **Steps 2 and 3, PWM0.** `pwm -C` reads the period, duty, enable and inversion back as written, but GPIO12 in function a0 stays at 0: 0 edges in 10 s, 0 of 400 reads high, also inverted. `clk_pwm0` does not run: no generator is mapped, and none of the 17 stopped generators tried made it run ([clocks.md](clocks.md), "Phase 2 on the board").
+- **Step 4.** `kldunload rp1pwm` succeeds; the fan unchanged.
+- **Step 5, without a reboot.** `kldunload rp1fan` (0.1.0), `kenv hw.rp1.pwm1=1`, `rp1` and `rp1pwm` loaded again, then `rp1fan` built from branch `rp1pwm-client`: `rp1fan: fan on pwmbus1 channel 3`, `dev.pwm.1.clock_hz` 6144003 known, generator 7 still `0x10000840`, 8, `0x23550000` (left alone, the words matched), `pwm -C` on `pwmc1.3`: period 41504 ns, inverted.
+- **Step 6, and the duty on the fan pin GPIO45.** The waveform is inverted, so the pin is high for 1 - speed/255 of the period:
+
+| `hw.rp1fan.manual` | expected high | 0.1.0: high, RPM | client of `rp1pwm`: high, RPM |
+| --- | --- | --- | --- |
+| 255 | 0 % | 1/400, 9976 | 1/400, 10094 |
+| 125 | 51.0 % | 208/400 (52.0 %), 6217 | 200/400 (50.0 %), 6252 |
+| 75 | 70.6 % | 282/400 (70.5 %), 3758 | 286/400 (71.5 %), 3768 |
+| 0 | 100 % | 400/400, 0 | 400/400, 0 |
+
+- **Step 7.** `kldunload rp1pwm` with the client loaded: `Device busy`. Then `kldunload rp1fan`: the pin reads 0 of 400 high, full speed; `kldunload rp1pwm`: 4 of 400; `kldunload rp1`. 0.1.0 loaded again afterwards, no read errors.
+- Whether a period is RANGE or RANGE + 1 ticks stays **[U]**; the reads above cannot tell 1 tick in 255.

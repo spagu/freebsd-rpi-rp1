@@ -1,6 +1,6 @@
 # I2C (rp1iic)
 
-`rp1iic` attaches the stock `ig4iic` core (`sys/dev/ichiic/ig4_iic.c`) to the seven I2C children of `rp1`. Marks and source names as in [hardware.md](hardware.md). Nothing here has run on the board.
+`rp1iic` attaches the stock `ig4iic` core (`sys/dev/ichiic/ig4_iic.c`) to the seven I2C children of `rp1`. Marks and source names as in [hardware.md](hardware.md). Attach and a bus scan without a device have run on the board ("Board results"); the test with a device waits for one.
 
 ## Facts
 
@@ -52,7 +52,7 @@ This module does not change pins. Before a bus carries data its two pins must be
 
 ## Board test: bus scan with a known device
 
-Not run. Needs one I2C device with a known address and a documented register (for example an EEPROM or a sensor) on header pins 3, 5, 1 (3.3 V) and 6 (ground). `rp1fan` stays loaded and untouched.
+Steps 1, 6 and the cycles of 7 done ("Board results"); the rest needs one I2C device with a known address and a documented register (for example an EEPROM or a sensor) on header pins 3, 5, 1 (3.3 V) and 6 (ground). `rp1fan` stays loaded and untouched.
 
 1. `kldload rp1 rp1gpio rp1iic iic`; `dmesg | grep -e 'RP1 I2C' -e iicbus`. I2C1 is the child with `RP1_IVAR_UNIT` 1; `iicbusN` and `/dev/iicN` numbers follow attach order, so with one controller attached it is `iic0`. To attach only I2C1 would take a driver change; with all seven attached the instance is told by the `RP1 I2C1 (DesignWare)` description in `devinfo -v`.
 2. Pins to the I2C function (precondition). `i2c -f /dev/iicN -s` lists exactly the device's address, 100 times in 100 runs, and no other.
@@ -61,3 +61,13 @@ Not run. Needs one I2C device with a known address and a documented register (fo
 5. Interrupts: `sysctl dev.rp1.0.intr.8.count` (vector 7 + 1 for I2C1) rises during step 3. Zero while the reads work means the core is waiting in its 10 ms slices.
 6. `ig4_timings`: `sysctl debug.ig4_timings` reads 3.
 7. 20 of 20: `kldunload rp1iic; kldload rp1iic`, one scan again; the fan runs throughout. `kldload ig4` while `rp1iic` is loaded must fail with `EEXIST`.
+
+## Board results
+
+All **[M]**, Pi 5, `rp1fan` running, nothing on the header.
+
+- **Attach.** `ig4iic0` to `ig4iic6` are `RP1 I2C0` to `I2C6 (DesignWare)`, each with `iicbusN` and `/dev/iicN` (I2C1 is `iic1` when all load in order); `debug.ig4_timings` reads 3. `kldload ig4` while `rp1iic` is loaded fails.
+- **Scan without a device.** GPIO2 and 3 in function 3 (`I2C1_SDA`, `I2C1_SCL`), `i2c -f /dev/iic1 -s`: no device answers, the edge counter on GPIO3 counts 1260 rising SCL edges and vector 8 126 interrupts, so the controller drives the bus and reports each probe by interrupt. The pads' pull-ups as the firmware leaves them are enough for SCL to rise; the levels with a device attached are not measured.
+- **Clock.** `clk_sys` is 200 MHz ([clocks.md](clocks.md)), so the SCL counts computed from the fallback are right; the SCL period itself is not measured.
+- **Cycles.** 20 of 20 load and unload cycles of all seven modules together, fan running.
+- Steps 2 to 5 and the 400 kHz runs need a device.

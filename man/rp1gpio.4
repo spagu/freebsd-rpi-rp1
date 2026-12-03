@@ -105,7 +105,9 @@ and the interrupt masks go back as the firmware left them.
 Other modules select functions through
 .Fn rp1gpioPinFunc
 and
-.Fn rp1gpioPinGetFunc
+.Fn rp1gpioPinGetFunc ,
+and drive a pin as a plain output through
+.Fn rp1gpioPinOut ,
 declared in
 .In rp1gpio.h ;
 .Fn rp1gpioDevice
@@ -158,11 +160,14 @@ not an attached
 .Xr gpioc 4 ,
 .Xr led 4 ,
 .Xr rp1 4 ,
+.Xr rp1eth 4 ,
 .Xr gpioctl 8
 .Sh CAVEATS
 The datasheet marks the pins of banks 1 and 2 as reserved for internal use.
 The firmware drives some of them.
-GPIO32 probably resets the Ethernet PHY.
+GPIO32 is the reset line of the Ethernet PHY, active low;
+.Xr rp1eth 4
+drives it.
 Writing to these pins can switch off part of the board.
 .Sh BUGS
 The LED is assumed to be active high;

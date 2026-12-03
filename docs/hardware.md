@@ -89,12 +89,12 @@ None of the following is in an allowed source read:
 
 | Item | Status and check |
 | --- | --- |
-| PHY address | **[U]**; let `miibus` probe and read `devinfo -rv`, or read PHY id registers 2 and 3 at each MDIO address |
-| PHY part | **[U]**; same read of PHY id registers 2 and 3, then match in `sys/dev/mii/miidevs` |
-| RGMII delays (PHY or MAC) | **[U]**; read `eth_cfg` CLKGEN bit 9 after boot and the PHY's delay settings over MDIO |
-| PHY reset line | **[U]**, thought to be an RP1 pin of bank 1; without an Ethernet driver GPIO32 is not driven and GPIO28 is driven high **[M]**; check: bank 1 again with the link up, see [gpio.md](gpio.md) |
-| MAC address | **[U]**; `acpidump -dt` for a MAC property; read the GEM specific-address registers (`CGEM_SPEC_ADDR_LOW/HI`) after boot; `edk2:` has no RP1 Ethernet or MAC code **[R]** |
-| GEM without writes to `eth_cfg` | **[U]**; read `eth_cfg` CONTROL and CLKGEN after boot; reach link on the board |
+| PHY address | 1 **[M]** (`miibus` probe, `devinfo -rv`) |
+| PHY part | Broadcom BCM54213PE, OUI `0x18c086`, model `0xa`, rev 2, driven by `brgphy(4)` **[M]** |
+| RGMII delays (PHY or MAC) | CLKGEN `0x80` after boot (bit 9 clear) **[M]**; with `phy-mode` `rgmii-id` 1000BASE-T carries traffic both ways **[M]**; who adds which delay **[U]**, check: the PHY's delay settings over MDIO |
+| PHY reset line | RP1 GPIO32, active low **[M]**: undriven with a pull-down after boot, PHY silent; driven high, the PHY answers ([gpio.md](gpio.md), [ethernet.md](ethernet.md)) |
+| MAC address | none before the OS: `SPEC_ADDR` empty at the first attach after boot **[M]**; `edk2:` has no RP1 Ethernet or MAC code **[R]**; whether the ACPI tables carry one elsewhere **[U]**, check `acpidump -dt` |
+| GEM without writes to `eth_cfg` | works **[M]**: CONTROL 0, CLKGEN `0x80`, INTE 1 after boot, so `rp1eth`'s plan writes nothing and the link comes up |
 
 - DMA: `\_SB_.RP1B` carries `_CCA 0` (not cache coherent) **[R]** (`edk2:Platform/RaspberryPi/RPi5/AcpiTables/Dsdt.asl:190`); FreeBSD's ACPI code ignores `_CCA` and `cgem` allocates descriptors uncached, which matches **[R]** (see [freebsd.md](freebsd.md)). The firmware opens one inbound PCIe window, PCIe 0 to CPU 0, 64 GiB **[R]** (`edk2:Silicon/Broadcom/Bcm27xx/Library/Bcm2712PciHostBridgeLib/Bcm2712PciHostBridge.c:413-427`). Whether RP1 can reach all RAM through it is **[U]**; check: a DMA transfer to a buffer above 4 GiB on the board.
 

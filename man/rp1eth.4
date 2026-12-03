@@ -3,7 +3,7 @@
 .\"
 .\" Copyright (c) 2026 spagu
 .\"
-.Dd January 1, 2026
+.Dd December 3, 2026
 .Dt RP1ETH 4
 .Os
 .Sh NAME
@@ -13,8 +13,14 @@
 To load the driver as a module at boot time, place the following line in
 .Xr loader.conf 5 :
 .Bd -literal -offset indent
+rp1gpio_load="YES"
 rp1eth_load="YES"
 .Ed
+.Pp
+.Nm
+depends on
+.Xr rp1gpio 4
+for the PHY reset line.
 .Sh DESCRIPTION
 The
 .Nm
@@ -28,6 +34,16 @@ child of
 a driver class that inherits every method of
 .Xr cgem 4
 and wraps its attach and detach.
+On the Raspberry Pi 5 the PHY is a Broadcom BCM54213PE at MDIO address 1,
+driven by
+.Xr brgphy 4 .
+Its reset line is RP1 GPIO32, active low, which the firmware leaves
+undriven and pulled down; before the attach of
+.Xr cgem 4
+.Nm
+drives it low and then high through
+.Xr rp1gpio 4 ,
+and after detach low again.
 The interface is
 .Sy cgem0 ;
 the PHY attaches through
@@ -82,19 +98,25 @@ The kernel was built with assertions; installing a device tree after
 boot is not allowed there.
 .It "a device tree is in use that cannot be put back, not attaching"
 A tree is installed but the loader passed none that could be restored.
-.It "no PHY answered on MDIO; the PHY may be held in reset (reset line unverified), see docs/ethernet.md"
+.It "no PHY answered on MDIO; is it out of reset (GPIO32 high)? see docs/ethernet.md"
 .Xr cgem 4
 attached without a PHY: the interface has no media and no link state.
-The PHY reset line is not driven by this module.
+.It "rp1gpio not attached: PHY left in reset"
+.It "PHY reset GPIO%d not driven (%d)"
+The PHY reset line could not be driven through
+.Xr rp1gpio 4 ;
+the attach goes on without a PHY.
 .It "rp1eth: cgem(4) is not in this kernel"
 The kernel lacks
 .Xr cgem 4 ;
 the module loads but does not attach.
 .El
 .Sh SEE ALSO
+.Xr brgphy 4 ,
 .Xr cgem 4 ,
 .Xr miibus 4 ,
 .Xr rp1 4 ,
+.Xr rp1gpio 4 ,
 .Xr devctl 8 ,
 .Xr ifconfig 8
 .Sh CAVEATS
@@ -106,9 +128,10 @@ with
 .Xr devctl 8
 to give it one.
 .Pp
-The PHY reset line is not driven.
-Which delays the RGMII link needs, the PHY part and the RP1 clocks that
-feed the MAC have not been checked on hardware.
+Nothing before the operating system sets a MAC address; the first attach
+after boot picks a random one.
+Which side adds the RGMII delays, and which RP1 clocks feed the MAC, have
+not been checked; the defaults carry 1000BASE-T traffic.
 .Sh BUGS
 The module relies on calling
 .Fn OF_init

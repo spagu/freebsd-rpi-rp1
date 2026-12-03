@@ -67,20 +67,28 @@ What the table shows and what it does not:
 - Nine generators run: g = 3, 4, 5, 7 and 13 to 18 **[M]**. Only g = 4 and g = 7 have source field 2 (the crystal): g = 4 runs at 50 MHz, g = 7 at 6144003 Hz. The other seven have source field 0, whose parent is **[U]**, so `rp1` decodes their rate as 0.
 - g = 0 has CTRL `0x2` and a fourth word of 4, every other generator CTRL [1:0] = 0 and a fourth word of 1. A reading: CTRL [1:0] selects among glitch-free sources and the fourth word shows the selected one as a one-hot bit **[U]**.
 - CTRL bit 24 is set on g = 6 and g = 22 to 27, all stopped; meaning **[U]**.
-- A DIV_INT of 1 everywhere except g = 2 (0) and g = 7 (8). Which generator is `clk_sys`, `clk_uart` or `clk_pwm0`, and the divider widths, are still **[U]**: the check is the phase 2 run below.
+- A DIV_INT of 1 everywhere except g = 2 (0) and g = 7 (8). `clk_uart` is g = 4 **[M]** (phase 2 run below). Which generator is `clk_sys` or `clk_pwm0`, and the divider widths, are still **[U]**.
 
 ## What rp1 does
 
-Phase 2 as written in `driver/rp1/rp1_clk.c` and `rp1_clk_logic.c`; not run on the board.
+Phase 2 as written in `driver/rp1/rp1_clk.c` and `rp1_clk_logic.c`; run on the board (results under "Phase 2 on the board").
 
 - `rp1` maps `clocks_main` (`0x18000`, one 16 KiB slot with its aliases) and nothing else of the clock tree: no PLL, no `clocks_video`.
 - **Dump.** `dev.rp1.0.clock.<g>.ctrl`, `.divint`, `.divfrac` are generator g's three words read live, for g = 0 to 27 (CTRL `0x14 + 0x10 * g`), and `.rate` the rate decoded from them in Hz, 0 when it cannot be decoded. The decoding is the clk_pwm1 pattern: parent / (DIV_INT + DIV_FRAC[31:16] / 65536); the parent is known only for source field CTRL[9:5] = 2, the crystal at 50 MHz; DIV_INT 0 counts as unknown. For clk_pwm1 with rp1fan's values this gives 6144003 Hz. Reading is all the dump does; it reads clk_pwm1 too but never writes it.
-- **Clock ids.** The contract names four clocks: `RP1_CLK_SYS`, `RP1_CLK_UART`, `RP1_CLK_PWM0`, `RP1_CLK_PWM1` ([bus-design.md](bus-design.md)). `RP1_CLK_PWM1` is generator 7 **[M]**. The others have no generator until the board says which one it is: the loader tunables `hw.rp1.clock.sys`, `hw.rp1.clock.uart`, `hw.rp1.clock.pwm0` take a generator number, and `dev.rp1.0.clock.map.*` shows the map, -1 for none. A clock without a generator gives `ENOENT`.
+- **Clock ids.** The contract names four clocks: `RP1_CLK_SYS`, `RP1_CLK_UART`, `RP1_CLK_PWM0`, `RP1_CLK_PWM1` ([bus-design.md](bus-design.md)). `RP1_CLK_PWM1` is generator 7 and `RP1_CLK_UART` generator 4 by default, both **[M]**. `RP1_CLK_SYS` and `RP1_CLK_PWM0` have no generator until the board says which one it is. The loader tunables `hw.rp1.clock.sys`, `hw.rp1.clock.uart`, `hw.rp1.clock.pwm0` take a generator number; an unset tunable keeps the default, -1 takes it away. `dev.rp1.0.clock.map.*` shows the map, -1 for none. A clock without a generator gives `ENOENT`.
 - **Rate.** `rp1ClockRate` decodes the generator's words as the dump does; `ENXIO` when the rate is 0. It does not look at the enable bit.
 - **On and off.** `rp1ClockEnable` and `rp1ClockDisable` write only CTRL bit 11, through the block's SET and CLR aliases (`+0x2000`, `+0x3000`; `clocks_main` has them, RP1 datasheet Table 2). They count users per generator. The first enable sets the bit if it is clear and remembers that `rp1` started the generator; the last disable clears it only then, so a generator the firmware left running keeps running. `detach` stops any generator `rp1` started that a child left on. Refused with `EPERM`: generator 7 (clk_pwm1) unless `hw.rp1.pwm1=1`, and the generator mapped to `RP1_CLK_SYS` (stopping it stops every register interface).
 - **Start at a rate.** `rp1ClockStart(child, clock, hz)` (phase 6, for `rp1pwm`'s PWM1) computes DIV_INT and DIV_FRAC for hz from the crystal, rounded to 1/65536, DIV_INT at most `0xffff` (its width is **[U]**). A stopped generator gets rp1fan's sequence **[M]**: CTRL = source crystal (`0x40`), DIV_INT, DIV_FRAC, then CTRL with bit 11. A generator already running with exactly these words is left alone (0); one running with other words is refused with `EBUSY`. Not counted, and `rp1` never stops a generator it started this way, also not at detach: `clk_pwm1` drives the fan. Same `EPERM` rule as on and off. 6144000 Hz gives `8`, `0x23550000`, rp1fan's words (host test). Code in `rp1_clk.c`, `rp1ClkDivider` and `rp1ClkStartStep` in `rp1_clk_logic.c`.
 
-The phase 2 board run: load `rp1` with rp1fan running, read `sysctl dev.rp1.0.clock`, check that generator 7 shows `0x10000840`, 8, `0x23550000` and 6144003 Hz, and that the fan keeps running after `kldunload rp1`. Then find the generator that changes when a header UART's baud rate base is known, and set `hw.rp1.clock.uart` to it; the same for `clk_sys` against I2C or SPI timing. Only then try on and off, on a generator no running block uses.
+## Phase 2 on the board
+
+All **[M]**, `rp1fan` running throughout, fan tachometer above 5600 RPM after every unload.
+
+- **Dump.** `sysctl dev.rp1.0.clock` equals the raw words `rp1peek` reads for all 28 generators (CTRL, DIV_INT, DIV_FRAC: 28 of 28). Generator 7 shows `0x10000840`, 8, `0x23550000` and 6144003 Hz, generator 4 50000000 Hz; the other running generators decode as 0 (source field 0, parent unknown).
+- **On and off.** With `hw.rp1.clock.pwm0` set to a stopped generator, `rp1pwm`'s `rp1ClockEnable` and `rp1ClockDisable` were run on g = 1, 2, 6, 8 to 12 and 19 to 27, one at a time. Fifteen of the 17 take bit 11 and are back at exactly their CTRL word after the disable (15 of 15). Bit 28 appears with bit 11 on g = 10 to 12, 19 to 22 and 25 to 27 and not on g = 6, 8, 9, 23 and 24, so bit 28 reads as "the generator runs", and source 0 is a running parent for some generators only. g = 1 and 2 keep CTRL 0 after the enable: like g = 0 they have no enable bit at 11 **[U]** what they have instead.
+- **clk_uart is generator 4**, 50 MHz from the crystal. A header UART at 9600 baud sends 9600 bytes in 9.59 s when `rclk` is taken as 48 MHz (10002 baud on the wire) and in 9.99 s with `hw.rp1.clock.uart=4` (9602 baud); edges counted on the TX pin: 48000 of 48000 both times ([uart.md](uart.md)). `rp1` maps `RP1_CLK_UART` to 4 by default since this run.
+- **clk_sys runs at 200 MHz.** SPI0 asked for 10 kHz divides the assumed 200 MHz by 20000 and clocks 8192 bits in 0.82 s, 20 kHz in 0.41 s, SCLK edges 8192 of 8192 ([spi.md](spi.md)). Its generator is still **[U]**: finding it means stopping running generators, which `rp1` refuses for the one mapped to `RP1_CLK_SYS` and nobody should do by trial.
+- **clk_pwm0 not found.** None of the 17 stopped generators above, enabled with its source left at 0, makes PWM0 count (0 edges on GPIO12, 2 s each; 10 s for g = 6). Reading: `clk_pwm0` needs a source like `clk_pwm1` (crystal, `0x40`), which only `rp1ClockStart` writes, and today only for PWM1 **[U]**.
 
 ## PLLs
 
@@ -101,8 +109,8 @@ A reading that fits every word, all **[U]**: `0x00` has a lock flag in bit 31 an
 
 ## Default rates
 
-- The rate of `clk_uart` that the firmware leaves is **[U]**: the datasheet says typically 48 MHz. `rp1uart` needs it as the `rclk` argument. Check: decode the `clk_uart` generator once found (above), or set a known baud rate on a header UART and measure it.
-- `clk_sys` 200 MHz, and so I2C and SPI at 200 MHz input, is the datasheet's "typically" **[R]**; on this board **[U]**, same check.
+- `clk_uart` as the firmware leaves it is 50 MHz (generator 4, crystal, divider 1) **[M]**, not the datasheet's typical 48 MHz **[R]**.
+- `clk_sys` is 200 MHz **[M]** (SPI timing above), the datasheet's "typically" **[R]**; I2C and SPI use it as the fallback rate, since its generator is not mapped.
 - Whether the firmware changes these between versions is **[U]**; the module reads the rate and does not assume one.
 
 ## Resets

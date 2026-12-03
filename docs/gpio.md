@@ -14,7 +14,7 @@ RP1 has 28 user GPIOs, GPIO0 to 27, in bank 0 (`IO_BANK0`), which implement the 
 
 Bank 2 pin control and pads are **[M]** (fan module, entry 11 of bank 2). The datasheet documents bank 0 only. The pin count of banks 1 and 2, and the numbering that makes them GPIO28 to 33 and GPIO34 to 53 (54 pins in all), is **[U]**; the fan module's name GPIO45 for entry 11 of bank 2 fits it. On the board, entries 0 to 5 of bank 1 and 0 to 19 of bank 2 all hold a FUNCSEL of `0x1f` or a function (table below) **[M]**; the entries after them were not read, so the end of each bank is still **[U]**. Check, read only: read one entry past each end; an entry past the end is expected to read 0.
 
-Writability (`rp1gpioPinWritable` in `driver/rp1gpio/rp1gpio_logic.c`; not run on the board): `gpio(4)` writes (`setflags`, `set`, `toggle`) work on all 54 pins, GPIO0 to 53. `setflags` with IN or OUT selects FUNCSEL 5 (`SYS_RIO`), as on bank 0. The one exception is GPIO45 (bank 2, entry 11), the fan pin: `rp1fan` drives it from PWM1 with FUNCSEL 0 **[M]**, so every write returns `EPERM`, `gpio(4)` reports no capabilities for it, and `rp1gpio` never writes or restores it until the fan moves into a module of this repository (phase 6). The numbering of banks 1 and 2 is **[U]** (see above), and so is what the pins do: the firmware drives GPIO28, 34, 42, 44, 46 and 49 as outputs, high (FUNCSEL 5, OE 1, OUT 1) **[M]**, but what they switch is unknown. GPIO32 is probably the Ethernet PHY reset **[U]**; writing it may drop the link. Check each write against the table in "Board check, banks 1 and 2".
+Writability (`rp1gpioPinWritable` in `driver/rp1gpio/rp1gpio_logic.c`; run on the board, "Board results"): `gpio(4)` writes (`setflags`, `set`, `toggle`) work on all 54 pins, GPIO0 to 53. `setflags` with IN or OUT selects FUNCSEL 5 (`SYS_RIO`), as on bank 0. The one exception is GPIO45 (bank 2, entry 11), the fan pin: `rp1fan` drives it from PWM1 with FUNCSEL 0 **[M]**, so every write returns `EPERM`, `gpio(4)` reports no capabilities for it, and `rp1gpio` never writes or restores it until the fan moves into a module of this repository (phase 6). The numbering of banks 1 and 2 is **[U]** (see above), and so is what the pins do: the firmware drives GPIO28, 34, 42, 44, 46 and 49 as outputs, high (FUNCSEL 5, OE 1, OUT 1) **[M]**, but what they switch is unknown. GPIO32 is the Ethernet PHY reset **[M]**; writing it low drops the link. Check each write against the table in "Board check, banks 1 and 2".
 
 Restore at detach: attach reads CTRL, pad, RIO OE and RIO OUT of all 54 pins. Every pin that `setflags`, `set`, `toggle`, the function interface or the LED changed is marked, and detach writes back exactly the marked pins; the fan pin is never marked and never written. The order per pin (`rp1gpioRestorePlan` in `rp1gpio_state_logic.c`, the writes in `rp1gpio_state.c`): for a saved OE of 0, OE is cleared first and OUT follows; for a saved OE of 1, OUT is written first and OE set after; then the pad, then CTRL (FUNCSEL, OUTOVER and OEOVER back to the saved values, the other CTRL bits kept). When the saved CTRL has OEOVER or OUTOVER set (the firmware forces the pin), pad and CTRL go before RIO, so the override is back in force before OE and OUT return to their saved values. The aim is that the pin never drives a level the firmware had not set. The location of RIO OUT at `0x00` is **[U]** (open item "RIO offsets"); until the jumper check settles it, a restore of OUT on a pin the firmware drove may write the wrong word.
 
@@ -61,7 +61,7 @@ Setting a function: the pad resets with OD = 1 and IE = 0 (Table 21), so set IE 
 
 ## Pin function interface (muxing)
 
-`rp1gpio` selects the alternate function of bank 0 pins (GPIO0 to 27) with the register writes of "Setting a function" above **[R]** (RP1 datasheet, Tables 4, 8 and 21); not run on the board. The function interface covers bank 0 only: Table 4 names the functions of bank 0 pins, and nothing in the allowed sources names those of banks 1 and 2. `rp1gpioPinFunc` and `rp1gpioPinGetFunc` return `EPERM` for GPIO28 and above and `EINVAL` for a pin that does not exist; the `func` and `funcname` sysctls exist for bank 0 pins only. Plain GPIO writes on banks 1 and 2 go through `gpio(4)` (see "Banks").
+`rp1gpio` selects the alternate function of bank 0 pins (GPIO0 to 27) with the register writes of "Setting a function" above **[R]** (RP1 datasheet, Tables 4, 8 and 21); run on the board ("Board results"). The function interface covers bank 0 only: Table 4 names the functions of bank 0 pins, and nothing in the allowed sources names those of banks 1 and 2. `rp1gpioPinFunc` and `rp1gpioPinGetFunc` return `EPERM` for GPIO28 and above and `EINVAL` for a pin that does not exist; the `func` and `funcname` sysctls exist for bank 0 pins only. Plain GPIO writes on banks 1 and 2 go through `gpio(4)` (see "Banks").
 
 - Function names are the cells of Table 4 (`driver/rp1gpio/rp1gpio_funcs.h`), a0 to a8 = FUNCSEL 0 to 8. A cell the datasheet leaves empty is reserved and refused (`EINVAL`), as is a6 (`PROC_RIO`, RP1's own processors) and FUNCSEL 31 (no function). a5 is plain GPIO (`SYS_RIO`).
 - Setting a pin: the pad gets IE on and OD off, then CTRL gets OUTOVER = 0, OEOVER = 0 and FUNCSEL = n, under the driver's mutex. Pulls, drive, Schmitt, slew and the interrupt bits are left as they are; a pin that needs a pull (I2C) gets it first with `gpioctl -c J IN PULLUP` (which also selects a5), then the mux write, which keeps the pull **[U]** (check on the board: read the pad before and after).
@@ -86,7 +86,7 @@ Registers of `IO_BANK0` **[R]** (RP1 datasheet, section 3.1.2, Table 6):
 
 Per pin, CTRL IRQMASK chooses the sources (edge low bit 20, edge high bit 21, levels and filtered variants above), edge events latch in STATUS until CTRL IRQRESET (bit 28) is written, and level events follow the pin **[R]** (Tables 7 and 8, section 3.1.2). All sources are ORed into the PCIe destination, which raises RP1 vector 0 ([interrupts.md](interrupts.md)) **[R]**. `IO_BANK0` has atomic aliases (Table 2), so IRQRESET and the `PCIE_INTE` bits are written through the SET and CLR aliases without a lock.
 
-What `rp1gpio` does (`driver/rp1gpio/rp1gpio_intr.c`; not run on the board):
+What `rp1gpio` does (`driver/rp1gpio/rp1gpio_intr.c`; run on the board, "Board results"):
 
 - At attach it clears every bank 0 bit of `PCIE_INTE`, allocates `SYS_RES_IRQ` rid 0 (vector 0) from `rp1` and sets up one filter. Without the vector, for example because `rp1` has no `PINT`, the pins work as before and only edge counting is refused (`ENXIO`).
 - `sysctl dev.gpio.N.pin.J.edge=M` for a bank 0 pin J (0 to 27): M = 0 none, 1 rising (IRQMASK edge high), 2 falling (edge low), 3 both. The pin's `PCIE_INTE` bit is cleared, IRQMASK set to the plain edge bits only (level and filtered sources off), the latch reset, and the `PCIE_INTE` bit set again for M > 0; under the driver's mutex, as other CTRL writes. Edge counting is bank 0 only: Table 4 and the vector layout cover bank 0, and the vectors of banks 1 and 2 (1 and 2) are not set up, so pins 28 to 53 get no `edge` sysctl and their `PCIE_INTE` bits are never touched.
@@ -180,7 +180,7 @@ The datasheet calls banks 1 and 2 internal and names none of their pins. The sch
 | GPIO | Use | Status and check |
 | --- | --- | --- |
 | 45 (bank 2, entry 11) | fan PWM, PWM1 channel 3, function 0 | **[M]** (fan module) |
-| 32 (bank 1, entry 4) | Ethernet PHY reset, active low | **[U]**; with no Ethernet driver the entry has FUNCSEL `0x1f` and RIO OE bit 4 is 0 **[M]**, so the firmware does not drive it. The only bank 1 pin it drives is entry 0 (GPIO28), high **[M]**. Check: read bank 1 again while `rp1eth` has the link up |
+| 32 (bank 1, entry 4) | Ethernet PHY reset, active low | **[M]**: the firmware leaves it undriven (FUNCSEL `0x1f`, RIO OE bit 4 0, pad pull-down), the PHY stays in reset and does not answer on MDIO; driven high it answers. `rp1eth` drives it through `rp1gpioPinOut()`. The only bank 1 pin the firmware drives is entry 0 (GPIO28), high **[M]** |
 | 44 (bank 2, entry 10) | power LED "PWR" | **[U]**; entry 10 has FUNCSEL 5 and RIO OE and OUT bit 10 set, a driven high output **[M]**. Check: the LED's state at the same time, or toggle the bit once with the owner watching |
 | fan tach | the fan connector has a tach line (Pi documentation) | which pin, and whether PWM1 + `0x3c` holds a speed, is **[U]**; the datasheet lists `0x3c` as `CHAN2_PHASE` (Table 25). Check: read PWM1 + `0x3c` at two fan speeds |
 
@@ -188,7 +188,7 @@ Which pin drives the activity LED "ACT", and whether it is an RP1 pin at all, is
 
 ## LED device
 
-`driver/rp1gpio/rp1gpio_led.c`; not run on the board. `gpioled(4)` cannot serve here: on arm64 GENERIC (options `FDT`) it is built from `gpioled_fdt.c` and attaches only to a `gpio-leds` node under `ofwbus` or `simplebus` **[R]** (`sys/modules/gpio/gpioled/Makefile`, `sys/dev/gpio/gpioled_fdt.c:147,226-227`), and ACPI gives it no node. `rp1gpio` offers `led(4)` on one pin instead.
+`driver/rp1gpio/rp1gpio_led.c`; run on the board on pin 30 ("Board results"). `gpioled(4)` cannot serve here: on arm64 GENERIC (options `FDT`) it is built from `gpioled_fdt.c` and attaches only to a `gpio-leds` node under `ofwbus` or `simplebus` **[R]** (`sys/modules/gpio/gpioled/Makefile`, `sys/dev/gpio/gpioled_fdt.c:147,226-227`), and ACPI gives it no node. `rp1gpio` offers `led(4)` on one pin instead.
 
 - Loader tunable `hw.rp1gpio.led.pin`: the pin number, GPIO0 to 53; default -1, no LED. Set it with `kenv` before `kldload`, or in the loader.
 - At attach the pin gets the `gpioctl -c` path (FUNCSEL 5, output) and is driven low, then `/dev/led/gpio<N>` appears. The device switches the pin through the RIO OUT set and clear aliases. Active high is assumed **[U]**; check: the LED's state against `echo 1` and `echo 0`.
@@ -198,7 +198,7 @@ Which pin drives the activity LED "ACT", and whether it is an RP1 pin at all, is
 
 ## Board check, banks 1 and 2
 
-Procedure for the writes through `gpio(4)` on GPIO28 to 53 and for the optional `led(4)` device; not run on the board, so every result below is an expectation **[U]** until a run turns it into **[M]**. Numbers: pin = 28 + entry in bank 1, 34 + entry in bank 2 (the numbering itself is **[U]**, see "Banks"). Only the owner runs it, on the Pi 5, with `rp1fan` running and neither `rp1` nor `rp1gpio` loaded. Nothing in it changes `/etc/rc.conf`, `/boot/loader.conf`, `/boot/modules` or `config.txt`. The syntax of `gpioctl(8)` and of its `-l` output is taken from the manual page on the board **[U]**. A pin the firmware drives (list below) is never written without a separate decision of the owner, because its function is unknown and a changed level may switch something on the board off.
+Procedure for the writes through `gpio(4)` on GPIO28 to 53 and for the optional `led(4)` device. Steps 1 to 8 have run once (not five times), results under "Board results"; step 9 waits for the owner. Numbers: pin = 28 + entry in bank 1, 34 + entry in bank 2 (the numbering itself is **[U]**, see "Banks"). Only the owner runs it, on the Pi 5, with `rp1fan` running and neither `rp1` nor `rp1gpio` loaded. Nothing in it changes `/etc/rc.conf`, `/boot/loader.conf`, `/boot/modules` or `config.txt`. The syntax of `gpioctl(8)` and of its `-l` output is taken from the manual page on the board **[U]**. A pin the firmware drives (list below) is never written without a separate decision of the owner, because its function is unknown and a changed level may switch something on the board off.
 
 Pins by what the firmware does with them (from "As the firmware leaves the pins" **[M]**):
 
@@ -206,7 +206,7 @@ Pins by what the firmware does with them (from "As the firmware leaves the pins"
 | --- | --- | --- | --- |
 | 30, 31 | bank 1, entries 2 and 3 | FUNCSEL `0x1f`, OE 0 | written (steps 4 to 6) |
 | 33 | bank 1, entry 5 | FUNCSEL `0x1f`, OE 0 | not written; no known use, owner decides |
-| 32 | bank 1, entry 4 | FUNCSEL `0x1f`, OE 0 | not written; may be the Ethernet PHY reset **[U]** |
+| 32 | bank 1, entry 4 | FUNCSEL `0x1f`, OE 0, pad pull-down | not written here; the Ethernet PHY reset **[M]**, driven by `rp1eth` |
 | 28, 34, 42, 44, 46, 49 | bank 1, 0; bank 2, 0, 8, 10, 12, 15 | FUNCSEL 5, OE 1, OUT 1 | not written, except pin 44 in step 9 by the owner's decision |
 | 45 | bank 2, 11 | fan, PWM1 | refused by the driver, step 3 |
 
@@ -237,13 +237,29 @@ Steps, in this order. Repeat 2 to 7 five times (load, write, unload) before step
 
 Which step needs what: all of them need the Pi 5 and the owner's go-ahead for loading modules; 4 to 8 write registers of bank 1 (pins 30 and 31 only); 9 writes pin 44 of bank 2 and needs the owner at the board and a second decision for pin 44; 32, 33 and the firmware-driven pins stay out until the owner decides.
 
+## Board results
+
+Phases 3 and 4 on the Pi 5, `rp1fan` running, no wire on the header. All **[M]**.
+
+- **Listing.** `/dev/gpioc0` appears; `gpioctl -l` lists 54 pins; pin 45 shows no capabilities and both `gpioctl 45 1` and `gpioctl -c 45 OUT` give `Operation not permitted`; the fan kept its speed.
+- **Header pin without a jumper.** A pin set as output keeps its pad's input on (`setflags` sets IE), so `gpioctl 17` reads the level the pin drives: 100 of 100 writes read back. This shows the RIO input path, not an external load.
+- **Function interface.** GPIO14: firmware value 31 (`NULL`); writing 4, 5 and 0 gives `UART0_TX`, `SYS_RIO[14]`, `PWM0[2]`; 4 on pin 0, and 6 and 31 on pin 14 give `Invalid argument`; pin 30 has no `func` sysctl. Writing back 31 is refused too, so only the unload puts a pin back to the firmware's 31; after the unload CTRL of pin 14 equals the baseline.
+- **RIO offsets.** Pin 30 as output: with OUT 1 the words at `0x00` and `0x04` both get bit 2; with OUT 0 only `0x00` drops it; so `0x00` is OUT and `0x04` is OE. Pin 31 sets bit 3 in both and leaves bit 2 alone.
+- **Pads.** `setflags` OUT on pin 30 turns pad `0x1a` into `0x52`: IE on, and the pull-up off, because `gpio(4)` `setflags` sets the pulls from its flags and OUT carries none. Step 6 expected the pulls to stay; that expectation was wrong, not the driver. DRIVE, SCHMITT and SLEWFAST stay.
+- **Restore.** After `kldunload rp1gpio` CTRL, pad, RIO OE and RIO OUT of all pins equal the baseline; the only differences are STATUS words and the input words `0x08`/`0x0c`, as allowed. `/dev/gpioc0` is gone.
+- **LED device on pin 30.** `/dev/led/gpio30` exists; `echo 1` sets the OUT bit, `echo 0` clears it, `f2` reads `000111100001111...` sampled every 50 ms, a 0.4 s period; unloading while it flashes removes the device and the dump equals the baseline.
+- **GPIO29.** Its input bit in `0x08`/`0x0c` changed between reads (0, 1, 0, 1) while nothing wrote it; pad `0x5a` (IE, pull-up). Something on the board drives it **[U]**.
+- **GPIO32 is the Ethernet PHY reset, active low.** The firmware leaves it undriven with its pad's pull-down on (`0xd6`), which holds the PHY in reset: `cgem` finds no PHY. Driven high through `gpioctl`, the PHY answers at MDIO address 1 ([ethernet.md](ethernet.md)).
+- **Edge counting (phase 4).** On GPIO17 as output, edge detection on its own pad: 100 rising edges for 100 pulses with `edge=1`, 100 for 100 toggles with `edge=3`, 50 for 50 pulses with `edge=2`, none after `edge=0`; `dev.rp1.0.intr.0.count` 250, no strays. The same with `hw.rp1.iack=1`. Also on GPIO12 in the PWM function and on GPIO14 as UART TX, GPIO11 as SPI clock ([uart.md](uart.md), [spi.md](spi.md)): the pad input follows any function.
+
 ## Open items
 
 | Item | Check |
 | --- | --- |
-| RIO offsets of OUT, OE, NOSYNC_IN, SYNC_IN | jumpered pin, see above |
+| RIO `0x08` and `0x0c` (NOSYNC_IN, SYNC_IN, which is which) | both read the same in every dump; a fast input change would tell |
 | End of banks 1 and 2 | read one entry past entries 5 and 19 |
-| Pins 32 and 44 as PHY reset and power LED | the reads in the table above |
+| Pin 44 as power LED, polarity | step 9 with the owner watching |
+| GPIO29 input level | changes between reads with nothing written to it (below); what drives it |
 | Fan tach path | read PWM1 + `0x3c` at two fan speeds |
-| Edge counting on bank 0 | the jumper check in "Interrupts and edge counting" |
-| Function write, restore at detach, pulls kept | the check in "Pin function interface" |
+| Edge counting between two pins | the jumper check in "Interrupts and edge counting"; on one pin it is done |
+| Pulls kept across a function write | read the pad before and after `func` on a pin with a pull |

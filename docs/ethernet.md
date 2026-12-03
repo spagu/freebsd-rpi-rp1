@@ -1,6 +1,6 @@
 # Ethernet: the `rp1eth` module
 
-How RP1's Ethernet MAC is driven on stock GENERIC 15.1 without a kernel rebuild. Marks as in [hardware.md](hardware.md): **[M]** measured, **[R]** read in the named source, **[U]** unverified with the check that settles it. `sys/...` is the FreeBSD releng/15.1 tree, `edk2:` the Pi 5 UEFI firmware tree, `DS` the RP1 Peripherals datasheet. Nothing here has run on the board.
+How RP1's Ethernet MAC is driven on stock GENERIC 15.1 without a kernel rebuild. Marks as in [hardware.md](hardware.md): **[M]** measured, **[R]** read in the named source, **[U]** unverified with the check that settles it. `sys/...` is the FreeBSD releng/15.1 tree, `edk2:` the Pi 5 UEFI firmware tree, `DS` the RP1 Peripherals datasheet. Phase 5 has run on the board ("Board results").
 
 ## Result
 
@@ -28,7 +28,7 @@ That makes every `simplebus` driver a candidate for every `rp1` child (`device_p
 
 ## The Open Firmware tree
 
-Does FreeBSD see a firmware device tree in an ACPI boot? The kernel installs a tree only if the loader passed one (`sys/arm64/arm64/machdep.c:609-639`, the only `OF_init` caller on arm64) **[R]**, and keeps ACPI as bus method when both exist (`:684-688`). The Pi 5 firmware installs a device tree only in system table mode "Device Tree" or "Both"; the default is ACPI (`edk2:Platform/RaspberryPi/RPi5/RPi5.dsc:484-488`, `edk2:Platform/RaspberryPi/Drivers/FdtDxe/FdtDxe.c:458-462`) **[R]**. Whether the loader adds a blob of its own in ACPI mode is **[U]**; check: `sysctl -N hw.fdt.dtb` (registered only when a tree was installed at boot, `sys/dev/ofw/ofw_fdt.c:127,150`). Even in mode "Both" the firmware's tree has no node `cgem` would match, so it is no help.
+Does FreeBSD see a firmware device tree in an ACPI boot? The kernel installs a tree only if the loader passed one (`sys/arm64/arm64/machdep.c:609-639`, the only `OF_init` caller on arm64) **[R]**, and keeps ACPI as bus method when both exist (`:684-688`). The Pi 5 firmware installs a device tree only in system table mode "Device Tree" or "Both"; the default is ACPI (`edk2:Platform/RaspberryPi/RPi5/RPi5.dsc:484-488`, `edk2:Platform/RaspberryPi/Drivers/FdtDxe/FdtDxe.c:458-462`) **[R]**. The loader adds no blob of its own in ACPI mode: `sysctl -N hw.fdt.dtb` finds nothing on the board **[M]** (registered only when a tree was installed at boot, `sys/dev/ofw/ofw_fdt.c:127,150`). Even in mode "Both" the firmware's tree has no node `cgem` would match, so it is no help.
 
 So `rp1eth` builds its own blob (`rp1eth_fdt.c`, 164 bytes): an unnamed root with one node `ethernet`, `compatible = "cdns,zynqmp-gem"` and `phy-mode` (default `rgmii-id`). No `reg`, `interrupts` or `clocks`: `cgem` takes memory rid 0 and IRQ rid 0 as bus resources from `rp1` (`if_cgem.c:1795-1807`) **[R]**. The compatible picks `HWQUIRK_NEEDNULLQS` only, which parks the extra priority queues `DESIGN_CFG6` reports and does nothing when there are none (`if_cgem.c:383-401`) **[R]**; RP1's queue count is **[U]**. The blob passes `fdt_check_header`, `fdt_path_offset` and `fdt_node_check_compatible` of `sys/contrib/libfdt` on the host **[M]** (host only).
 
@@ -69,8 +69,8 @@ CLKGEN speed comes from the MAC unless `SPEED_OVERRIDE_EN` is set (Table 139), s
 ## Clocks, MAC address, PHY, DMA
 
 - **Clocks.** Which `clocks_main` generator feeds the MAC's bus and time-stamp clocks is **[U]** ([clocks.md](clocks.md)); the contract has no clock id for them, so `rp1eth` enables none and relies on the firmware having left them running. Check: `sysctl dev.rp1.0.clock` with the link up.
-- **MAC address.** `cgem` takes the first non-zero `SPEC_ADDR` pair, otherwise a random `62:73:64:xx:xx:xx` and prints "no mac address found" (`if_cgem.c:244-290`). The firmware gets the board's address from the VideoCore mailbox (`edk2:Platform/RaspberryPi/Drivers/RpiFirmwareDxe/RpiFirmwareDxe.c:322-356`) but hands it on only in a device tree and only for Pi models before 5 (`FdtDxe.c:520-534`); the ACPI tables carry none **[R]**. Whether anything before the OS writes `SPEC_ADDR` is **[U]**; check: the attach message. A fixed address: `ifconfig_cgem0="ether xx:xx:xx:xx:xx:xx ..."`; `cgem_init` writes the interface address to `SPEC_ADDR` (`if_cgem.c:1128-1130`).
-- **PHY.** `cgem` probes every MDIO address (`MII_PHY_ANY`, `if_cgem.c:1841-1843`); the part is **[U]**. Its reset is thought to be GPIO32 **[U]** ([gpio.md](gpio.md)); `rp1eth` does not drive it and does not depend on `rp1gpio`. Without an Ethernet driver GPIO32 is not driven and GPIO28 is driven high **[M]** ([gpio.md](gpio.md)). `cgem` treats a failed `mii_attach` as a warning (`if_cgem.c:1841-1845`); `rp1eth` then prints "no PHY answered on MDIO; the PHY may be held in reset (reset line unverified)". If that happens, read bank 1 as in [gpio.md](gpio.md) before driving anything. `cgem` divides its bus clock by 48 for MDC (`if_cgem.c:1058`); at a 200 MHz bus clock that is about 4.2 MHz, above the usual 2.5 MHz MDC limit of clause 22 PHYs **[U]**: if MDIO reads return garbage, this is the first suspect.
+- **MAC address.** Nothing before the OS writes `SPEC_ADDR` **[M]**: the first attach after boot prints "no mac address found" and uses a random address, which later attaches in the same boot find again. A fixed address needs `ifconfig ether`, see below. `cgem` takes the first non-zero `SPEC_ADDR` pair, otherwise a random `62:73:64:xx:xx:xx` and prints "no mac address found" (`if_cgem.c:244-290`). The firmware gets the board's address from the VideoCore mailbox (`edk2:Platform/RaspberryPi/Drivers/RpiFirmwareDxe/RpiFirmwareDxe.c:322-356`) but hands it on only in a device tree and only for Pi models before 5 (`FdtDxe.c:520-534`); the ACPI tables carry none **[R]**. A fixed address: `ifconfig_cgem0="ether xx:xx:xx:xx:xx:xx ..."`; `cgem_init` writes the interface address to `SPEC_ADDR` (`if_cgem.c:1128-1130`).
+- **PHY.** `cgem` probes every MDIO address (`MII_PHY_ANY`, `if_cgem.c:1841-1843`). On the Pi 5 it finds a Broadcom BCM54213PE (OUI `0x18c086`, model `0xa`, rev 2) at address 1, driven by `brgphy(4)` **[M]**. Its reset is RP1 GPIO32, active low **[M]** ([gpio.md](gpio.md)): the firmware leaves the pin undriven with a pull-down, so the PHY stays in reset and no PHY answers. `rp1eth` therefore depends on `rp1gpio` and, before `cgem`'s attach, drives GPIO32 low for 10 ms and high, then waits 150 ms (`rp1gpioPinOut()`, `rp1eth_cfg.c`); the times are not from a datasheet **[U]** and work 20 of 20 times **[M]**. Detach drives it low again after `cgem`'s detach; `rp1gpio`'s own detach later puts the pin back as the firmware left it. Without an attached `rp1gpio` the PHY stays in reset; `cgem` attaches without media and `rp1eth` says so. MDIO at `cgem`'s fixed MDC divider of 48 works with this PHY **[M]**.
 - **DMA.** `cgem` uses `bus_get_dma_tag`, which `rp1` passes up unchanged. RP1's masters see host memory at the same address through its direct-mapped PCIe outbound space (DS Table 1, `0x00_0000_0000`, 512 GiB) and the firmware's inbound window maps PCIe 0 to CPU 0 for 64 GiB **[R]** ([hardware.md](hardware.md)), so CPU physical addresses are DMA addresses for all Pi 5 memory **[U]** until a transfer is checked.
 
 ## Start and stop
@@ -79,6 +79,7 @@ CLKGEN speed comes from the MAC unless `SPEED_OVERRIDE_EN` is set (Table 139), s
 | --- | --- |
 | tunables read, `phy_mode` checked | - |
 | map `eth_cfg` (rid 1), apply the plan | `detach` and every failed attach: inverse plan, release rid 1 |
+| PHY out of reset: GPIO32 low, high, wait (through `rp1gpio`) | GPIO32 low, after `cgem`'s detach or a failed attach |
 | lend OF tree and devinfo | taken back right after `cgem`'s attach, success or not |
 | `cgem`'s attach (MAC, `miibus`, PHY, interrupt) | `cgem`'s detach, first in `detach`; its error stops the unload |
 
@@ -105,15 +106,25 @@ Order: `rp1`, then `rp1eth`; fan module loaded throughout.
 4. `sysctl dev.rp1.0.intr` counter of vector 6 rises with traffic; if not, repeat with INTE bit 0 noted from step 1.
 5. 20 of 20 `kldunload rp1eth; kldload rp1eth` cycles with a DHCP lease each time; after each unload `eth_cfg` reads as in step 1 and the fan keeps running.
 
+## Board results
+
+Phase 5 on the Pi 5 (8 GiB), 15.1-RELEASE GENERIC, `rp1fan` running, cable to a 1000BASE-T switch. All **[M]**.
+
+- GENERIC 15.1 arm64 has `cgem` built in (`kldload if_cgem` says so) and no KASSERT support (`debug.kassert` absent), so the FRESH route is taken (`hw.fdt.dtb` absent: no loader tree in ACPI mode).
+- Attach: `eth_cfg CONTROL 0 STATUS 0 CLKGEN 0x80 INTE 0x1` as the firmware leaves it, so the plan writes nothing; `cgem` reports no pclk/hclk, as expected.
+- Before the PHY reset was driven: no PHY on MDIO. With GPIO32 high: `brgphy0: <BCM54213PE 1000BASE-T media interface> PHY 1`, media 10/100/1000.
+- Link `1000baseT <full-duplex>` within seconds of `ifconfig cgem0 up`; DHCP lease; 3 of 3 pings to the router.
+- 100 MiB of random data, with a host route that puts the traffic on `cgem0` both ways: board to host 1.2 s, host to board 1.1 s into memory (14 s into a file on the SD card), SHA-256 equal 2 of 2; `cgem0` counted about 110 MB in each direction, the Wi-Fi interface almost nothing. 9299 `_txfull` events, no overruns or receive errors.
+- Vector 6: 194 interrupts after link and DHCP, 99297 after the transfers.
+- 20 of 20 `kldunload rp1eth; kldload rp1eth` cycles, each with link at 1000 Mbit/s and a DHCP lease; after each unload GPIO32 reads 0 and the next attach finds `eth_cfg` as above; fan above 5900 RPM throughout; no panic.
+
 ## Open points
 
 | Point | Check |
 | --- | --- |
-| loader blob in ACPI mode | `sysctl -N hw.fdt.dtb` |
-| vector 6 needs INTE bit 0 | board test step 4 |
-| RGMII delays | link and transfer with `phy_mode`/`txclkdelay` combinations; PHY delay registers over MDIO |
-| PHY part and address | `devinfo -rv` |
+| vector 6 needs INTE bit 0 | the firmware leaves INTE at 1, so never cleared; clear it once and watch the count |
+| RGMII delays | defaults (`rgmii-id`, `txclkdelay` as found) carry 1000BASE-T both ways; other combinations not tried |
 | priority queue count | `DESIGN_CFG6` (`0x294`) bits 1-15 |
-| MAC address before the OS | attach message |
-| MAC clocks running | `dev.rp1.0.clock` dump |
-| DMA above 4 GiB | transfer on a board with more than 4 GiB |
+| MAC clocks: which generator | `dev.rp1.0.clock` dump with the link up and down |
+| DMA above 4 GiB | the transfer passed on an 8 GiB board; that a buffer sat above 4 GiB is not shown |
+| reset timing of the PHY | shorter times, or the PHY's datasheet |

@@ -68,7 +68,7 @@ Detach after a failed attach is safe: each stop step checks whether its start st
 
 ## Board test: loop-back
 
-Setup: SPI0 pins muxed (above), jumper GPIO10 (MOSI) to GPIO9 (MISO), `rp1`, `rp1spi`, `spibus` and `spigen` loaded, `/etc/rc.conf` unchanged, hint `hint.spigen.0.at="spibus0"`, `hint.spigen.0.cs=0`, `hint.spigen.0.clock=1000000`, `hint.spigen.0.mode=0` (set with `kenv` before loading `spigen`, nothing written to files).
+Setup: SPI0 pins muxed (above), the `spigen` hints set with `kenv` (one variable per call) before `rp1spi` is loaded, since `spibus` reads them when it attaches; jumper GPIO10 (MOSI) to GPIO9 (MISO), `rp1`, `rp1spi`, `spibus` and `spigen` loaded, `/etc/rc.conf` unchanged, hint `hint.spigen.0.at="spibus0"`, `hint.spigen.0.cs=0`, `hint.spigen.0.clock=1000000`, `hint.spigen.0.mode=0` (set with `kenv` before loading `spigen`, nothing written to files).
 
 1. `dmesg`: `SSI_VERSION_ID` line absent (match), FIFO depth printed, polled or interrupt printed.
 2. For each of the sizes 1, 7, 8, 9, 32, 33, 255, 4096 bytes and each mode 0 to 3: send a pseudo-random pattern through `spigen` (`SPIGENIOC_TRANSFER`, tx and rx the same size) and compare. Count: 8 sizes x 4 modes = 32 transfers, 32 of 32 must be identical byte for byte. Then the same 8 sizes in mode 0 through `SPIGENIOC_TRANSFER_MMAP` (data part only): 8 of 8.
@@ -77,3 +77,14 @@ Setup: SPI0 pins muxed (above), jumper GPIO10 (MOSI) to GPIO9 (MISO), `rp1`, `rp
 5. Chip-select count: with a scope or logic analyser on CS0 and CS1 that only the selected line falls during a transfer.
 6. Stop: `kldunload spigen`, `kldunload rp1spi` 20 of 20 times with the fan still running; `kldload` again and repeat step 2 once.
 7. Refusals: `SPI4`/`SPI7` message in `dmesg`; a child with `cs` 4 on SPI0 gives `EINVAL`.
+
+## Board results
+
+All **[M]**, Pi 5, `rp1fan` running, no jumper, so nothing was received; what the controller sends was counted on its own pins.
+
+- **Step 1.** SPI0 to 3, 5, 6 and 8 attach (`spi0` to `spi8`, `spibus0` to `spibus6`); no `SSI_VERSION_ID` mismatch is printed; each reports `FIFO 64` and interrupt mode, chip selects 4, 3, 2, 2, 2, 3, 2 as the datasheet gives. SPI4 and SPI7: "slave-only block; not attached" (step 7, first half).
+- **Clock and divider.** `/dev/spigen0.0` (CS0, hints as above), GPIO7 to 11 in function 0. 1024 bytes asked at 10 kHz: 8192 of 8192 rising SCLK edges counted on GPIO11, 0.82 s; at 20 kHz 0.41 s. With the divider `rp1spi` computes from 200 MHz (20000 and 10000) that is a `clk_sys` of 200 MHz; BAUDR, SER, SSIENR and DR at the offsets of `rp1spi_reg.h` work, since a transfer only runs with all four right.
+- **Chip select.** CS0 falls once for a 64-byte transfer at 1 MHz (edge counter on GPIO8). A 4096-byte transfer at 25 MHz completes (MISO open, 4096 zero bytes back); CS during it was not watched.
+- **Interrupts.** Vector 19 counts one interrupt per transfer; `polled` 0, `timeouts` 0, `failures` 0.
+- **Cycles.** 20 of 20 load and unload cycles of all seven modules together, fan running.
+- Not done without a jumper: the loop-back compare (steps 2, 3), the interrupt-versus-poll timing at 4096 bytes (step 4), CS1 (step 5), the `cs` 4 refusal (step 7, second half).

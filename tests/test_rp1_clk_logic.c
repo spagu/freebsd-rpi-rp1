@@ -62,7 +62,7 @@ testMap(void)
 	rp1ClkMapDefault(map);
 	for (i = 0; i < RP1_CLK_COUNT; i++)
 		CHECK(map[i] == (i == RP1_CLK_PWM1 ? RP1_CLK_GEN_PWM1 :
-		    RP1_CLK_GEN_NONE));
+		    i == RP1_CLK_UART ? RP1_CLK_GEN_UART : RP1_CLK_GEN_NONE));
 	CHECK(rp1ClkMapValue(-1) == RP1_CLK_GEN_NONE);
 	CHECK(rp1ClkMapValue(-5) == RP1_CLK_GEN_NONE);
 	CHECK(rp1ClkMapValue(0) == 0);
@@ -75,6 +75,8 @@ testMap(void)
 	CHECK(gen == -2);
 	CHECK(rp1ClkGenerator(map, RP1_CLK_PWM1, &gen) == 0);
 	CHECK(gen == RP1_CLK_GEN_PWM1);
+	CHECK(rp1ClkGenerator(map, RP1_CLK_UART, &gen) == 0);
+	CHECK(gen == RP1_CLK_GEN_UART);
 }
 
 static void

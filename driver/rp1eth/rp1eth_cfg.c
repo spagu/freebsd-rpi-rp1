@@ -9,7 +9,9 @@
  * the cgem child; cgem itself maps only rid 0, the MAC), prints what the
  * firmware left, and changes only the bits rp1ethCfgPlanMake() names.
  * Every change goes through the SET and CLR aliases, so no
- * read-modify-write is needed, and is put back at detach.
+ * read-modify-write is needed, and is put back at detach.  The PHY reset
+ * (GPIO32, through rp1gpio) is here too: it is the other piece of board
+ * set-up around cgem's attach.
  */
 
 #include <sys/param.h>
@@ -24,6 +26,7 @@
 #include <dev/ofw/ofw_bus.h>
 
 #include "rp1_bus.h"
+#include "rp1gpio.h"
 #include "rp1eth_reg.h"
 #include "rp1eth_var.h"
 
@@ -101,4 +104,45 @@ rp1ethCfgDetach(device_t dev, struct rp1ethState *st)
 		bus_release_resource(dev, st->cfgRes);
 		st->cfgRes = NULL;
 	}
+}
+
+/*
+ * Take the PHY out of reset through rp1gpio: GPIO32 low, then high, then
+ * wait before cgem probes MDIO.  Without an attached rp1gpio the PHY stays
+ * in reset; cgem attaches without media and rp1ethPhyCheck() says so.
+ */
+void
+rp1ethPhyResetRelease(device_t dev, struct rp1ethState *st)
+{
+	device_t gpioDev;
+	int error;
+
+	gpioDev = rp1gpioDevice();
+	if (gpioDev == NULL) {
+		device_printf(dev, "rp1gpio not attached: PHY left in reset\n");
+		return;
+	}
+	error = rp1gpioPinOut(gpioDev, RP1ETH_PHY_RESET_PIN, false);
+	if (error == 0) {
+		pause("rp1ethrst", MAX(1, RP1ETH_PHY_RESET_LOW_MS * hz / 1000));
+		error = rp1gpioPinOut(gpioDev, RP1ETH_PHY_RESET_PIN, true);
+	}
+	if (error != 0) {
+		device_printf(dev, "PHY reset GPIO%d not driven (%d)\n",
+		    RP1ETH_PHY_RESET_PIN, error);
+		return;
+	}
+	st->gpioDev = gpioDev;
+	pause("rp1ethrst", MAX(1, RP1ETH_PHY_RESET_WAIT_MS * hz / 1000));
+}
+
+/* Mirror of rp1ethPhyResetRelease(): the PHY back in reset. */
+void
+rp1ethPhyResetAssert(device_t dev __unused, struct rp1ethState *st)
+{
+
+	if (st->gpioDev == NULL)
+		return;
+	(void)rp1gpioPinOut(st->gpioDev, RP1ETH_PHY_RESET_PIN, false);
+	st->gpioDev = NULL;
 }

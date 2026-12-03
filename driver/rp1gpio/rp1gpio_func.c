@@ -10,7 +10,9 @@
  * modules (driver/include/rp1gpio.h) and the sysctls
  * dev.gpio.N.pin.J.func (read or write the FUNCSEL number) and
  * dev.gpio.N.pin.J.funcname (the datasheet's name, read only), for board
- * tests from userland.  Both go through rp1gpioFuncSet().
+ * tests from userland.  Both go through rp1gpioFuncSet().  The same
+ * gate covers rp1gpioPinOut(), a plain output level for other modules
+ * through the gpio(4) methods of rp1gpio_pin.c.
  *
  * Setting a function writes the pad first (input enable on, output
  * disable off; the pad resets to IE 0 and OD 1, datasheet table 21) and
@@ -34,6 +36,7 @@
 #include <sys/param.h>
 #include <sys/systm.h>
 #include <sys/bus.h>
+#include <sys/gpio.h>
 #include <sys/kernel.h>
 #include <sys/lock.h>
 #include <sys/mutex.h>
@@ -174,6 +177,27 @@ rp1gpioPinGetFunc(device_t gpioDev, u_int pin, u_int *funcsel)
 	else {
 		*funcsel = rp1gpioFuncGet(sc, pin);
 		error = 0;
+	}
+	sx_sunlock(&rp1gpioFuncLock);
+	return (error);
+}
+
+int
+rp1gpioPinOut(device_t gpioDev, u_int pin, bool high)
+{
+	struct rp1gpioSoftc *sc;
+	int error;
+
+	sx_slock(&rp1gpioFuncLock);
+	sc = rp1gpioFuncSoftc(gpioDev);
+	if (sc == NULL)
+		error = ENXIO;
+	else {
+		error = rp1gpioPinSet(gpioDev, pin, high ? GPIO_PIN_HIGH :
+		    GPIO_PIN_LOW);
+		if (error == 0)
+			error = rp1gpioPinSetflags(gpioDev, pin,
+			    GPIO_PIN_OUTPUT);
 	}
 	sx_sunlock(&rp1gpioFuncLock);
 	return (error);

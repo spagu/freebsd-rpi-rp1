@@ -51,7 +51,9 @@
  * clock register; the generator layout is [M] for clk_pwm1 by rp1fan
  * and [U] for every other generator (docs/clocks.md).  Generator g has
  * CTRL at 0x14 + 0x10 * g, DIV_INT at +4, DIV_FRAC at +8; clk_pwm1 is
- * g = 7 (CTRL 0x84).  28 generators end at 0x1c4 [U].
+ * g = 7 (CTRL 0x84).  clk_uart is g = 4, 50 MHz from the crystal [M]:
+ * a header UART at 9600 baud sends 9600 bytes in 9.99 s with rclk 50 MHz
+ * and in 9.59 s with 48 MHz.  28 generators end at 0x1c4 [U].
  */
 #define	RP1_CLOCKS_OFF		0x018000
 #define	RP1_CLK_GEN_FIRST	0x14
@@ -61,6 +63,7 @@
 #define	RP1_CLK_GEN_DIV_INT(g)	(RP1_CLK_GEN_CTRL(g) + 4)
 #define	RP1_CLK_GEN_DIV_FRAC(g)	(RP1_CLK_GEN_CTRL(g) + 8)
 #define	RP1_CLK_GEN_PWM1	7	/* [M]; rp1fan's unless hw.rp1.pwm1=1 */
+#define	RP1_CLK_GEN_UART	4	/* [M], baud rate timed on the board */
 #define	RP1_CLK_CTRL_ENABLE	0x00000800u	/* bit 11 [M] */
 /* Set by the chip on every enabled generator, never written [M]. */
 #define	RP1_CLK_CTRL_RUNNING	0x10000000u	/* bit 28, meaning [U] */

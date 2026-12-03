@@ -1,12 +1,12 @@
 # RP1 interrupts
 
-How RP1's interrupts reach the CPU on this board, and how `rp1` takes them over ("What rp1 does"). The check "rows" below was done on the board; C1 to C3 wait for it. Marks and source names as in [hardware.md](hardware.md). `Rp1.h` is `edk2:Silicon/RaspberryPi/RpiSiliconPkg/Include/Rp1.h`. The firmware is the one firmware v0.3 builds, so these are the files the board runs **[R]**.
+How RP1's interrupts reach the CPU on this board, and how `rp1` takes them over ("What rp1 does"). The check "rows" was done on the board, and C1 and C2 are answered by the board runs of phases 4 and 5 ("result"); C3 belongs to route B, which is not taken. Marks and source names as in [hardware.md](hardware.md). `Rp1.h` is `edk2:Silicon/RaspberryPi/RpiSiliconPkg/Include/Rp1.h`. The firmware is the one firmware v0.3 builds, so these are the files the board runs **[R]**.
 
 ## Summary
 
 - The firmware does not set up MSI-X and does not touch an MSI controller on the BCM2712 side. RP1 stays in legacy INTx mode. Only RP1 vectors 31 (`USBHOST0_0`) and 36 (`USBHOST1_0`) are enabled; both arrive on PCIe2 INTA#, GIC interrupt 261 (SPI 229), level, active high, shared. ACPI gives that number to both xHCI controllers **[R]**.
 - No other RP1 vector is enabled, so today no GPIO, Ethernet, I2C, SPI, UART or PWM interrupt reaches the GIC **[R]**. On the board MSIX_CFG(n) has ENABLE for n = 31 and 36 only, and `vmstat -i` shows one line `gic0,s229: xhci0+` (both controllers) **[M]** (check "rows").
-- A module can most likely enable further vectors the same way, hook interrupt 261 shared and demultiplex: route A. **[U]** until check C1.
+- A module can most likely enable further vectors the same way, hook interrupt 261 shared and demultiplex: route A. **[M]**: vectors 0, 6, 8, 19 and 25 deliver on the board ("result" under Board checks).
 - MSI-X (route B) would turn off RP1's INTx and cut the xHCI interrupts. It is not a route for phases 4 and 5.
 
 ## Vector table
@@ -60,7 +60,7 @@ All **[R]** (RP1 datasheet, Tables 86 and 89 to 91). With IACK_EN set, a vector 
 
 FreeBSD names a GIC interrupt by its SPI number, interrupt id minus 32, so 261 shows as `gic0,s229` **[R]** (`sys/arm/arm/gic.c:271`).
 
-That RP1 raises INTx for any enabled vector while MSI-X is off is inferred: the firmware relies on it and USB works **[M]**; the rule itself is **[U]**; check C1.
+That RP1 raises INTx for any enabled vector while MSI-X is off is inferred: the firmware relies on it and USB works **[M]**; the rule itself is **[U]**; that it holds for vectors 0, 6, 8, 19 and 25 is **[M]**.
 
 ## Route A: shared INTx (recommended)
 
@@ -88,7 +88,7 @@ Route A as written in `driver/rp1/rp1_intr.c`, `rp1_intr_child.c`, `rp1_res.c` a
 - **Dispatch.** The filter returns `FILTER_STRAY` at once when no vector is enabled, so the USB interrupts cost one memory read of a variable. Otherwise it reads INTSTATL and INTSTATH, keeps the bits of vectors it enabled, and calls each one's event; `FILTER_HANDLED` when one was pending, `FILTER_STRAY` otherwise, so the line's other handlers are judged on their own. With `hw.rp1.callall=1` it does not read INTSTAT and calls every enabled vector's event on each interrupt; the children's filters decide, and `rp1` returns `FILTER_STRAY`. That is the fallback if check C2 shows INTSTAT bit n is not vector n in INTx mode. It costs every child an extra filter call per USB interrupt, and an ithread-only child an ithread run.
 - **Counters.** `dev.rp1.0.intr.<n>.count` (dispatched), `.stray` (dispatched to an event without handlers), `.cfg` (MSIX_CFG(n), read live), `dev.rp1.0.intr.intstat` (INTSTATH:INTSTATL, read live), `dev.rp1.0.intr.enabled` (the mask), `iack` and `callall` (the tunables). `vmstat -i` does not show RP1 vectors: they are not INTRNG sources.
 
-Both tunables default to 0. Until C1 and C2 are done on the board, a child enabling its vector is an experiment: the first board run enables one GPIO pin's edge (vector 0, [gpio.md](gpio.md)) and watches `dev.rp1.0.intr.0.count`, `dev.gpio.N.pin.J.edges` and `gic0,s229` in `vmstat -i`.
+Both tunables default to 0, and the board runs needed neither: edges count the same with and without `hw.rp1.iack=1` ("result" under Board checks).
 
 ## Route B: MSI-X (rejected for phases 4 and 5)
 
@@ -106,6 +106,7 @@ Blocker: a PCIe function with MSI-X enabled must not use INTx. That is the PCIe 
 | --- | --- |
 | C1 | GPIO bank 0, n = 0, no pin interrupt enabled. Note the `gic0,s229` count in `vmstat -i`. Set MSIX_CFG(0) ENABLE, pulse TEST through the SET and CLR aliases; the count should rise. Clear ENABLE. |
 | C2 | Read MSIX_CFG(31) and (36) bit 3 and INTSTATL/H with USB busy and idle: `sysctl dev.rp1.0.intr.31.cfg dev.rp1.0.intr.36.cfg dev.rp1.0.intr.intstat`. Then with one GPIO edge enabled ([gpio.md](gpio.md)): bit 0 of `intstat` should follow the pin. If it does not, set `hw.rp1.callall=1`. Whether level vectors need `hw.rp1.iack=1` in INTx mode: count edges with and without it. |
+| result | **[M]**, phases 4 and 5. C1 is answered by the direct route instead of the TEST pulse: with one bank 0 edge enabled, every GPIO edge gave one `gic0,s229` interrupt (250 edges, the count rose by 250 on top of `xhci`'s) and one `dev.rp1.0.intr.0.count`, no strays; vector 0 has ENABLE (`cfg` 1) only while `rp1gpio` holds it. The same with `hw.rp1.iack=1` (`cfg` 9): both work for edge sources, so IACK is not needed in INTx mode for them. `intstat` read 0 between edges (it was never caught high; bit 0 following the pin is not shown). Vectors 6 (Ethernet: 99297 interrupts over a 200 MiB transfer), 8 (I2C1), 19 (SPI0, one per transfer) and 25 (UART0) count as well. `xhci0` kept its USB devices throughout; no storm. `hw.rp1.callall` was not needed. |
 | C3 | Read RC_BAR4 to 10 (`0x10001240d4` up). Only for route B. |
 | rows | Done **[M]**, read with `rp1peek` before `rp1` was ever loaded: MSIX_CFG(31) = `0x1001`, MSIX_CFG(36) = `0x2001`, ENABLE nowhere else; IACK_EN (bit 3) clear on both; INTSTATL and INTSTATH 0 at the time of the read. Bits [14:12] are non-zero in vectors 30 to 40 and 47 to 49 (1 for 30 to 34, 2 for 35 to 39, 3 for 40, 6, 7, 4 for 47, 48, 49), meaning **[U]**; `rp1` writes only bits 0 to 3. Word `0x108004` reads 4, **[U]**. `vmstat -i` shows `gic0,s229: xhci0+`; `acpidump -dt` shows `PINT` `0x105` (261) and both `_CRS` give it as level, active high, shared. |
 
@@ -113,7 +114,7 @@ Blocker: a PCIe function with MSI-X enabled must not use INTx. That is the PCIe 
 
 - A level storm on a line shared with USB: enable a vector only after its child handler exists, and mask in the block first.
 - Ethernet latency is coupled to the xHCI threaded handler on the same line.
-- IACK behaviour in INTx mode and the INTx rule are **[U]** (C1, C2).
+- IACK behaviour for level sources in INTx mode is **[U]**; edge sources and the blocks run so far work without it **[M]**.
 - The firmware: this is firmware v0.3; another version may enable more or fewer vectors.
 - This firmware enables vectors 31 and 36 only **[M]**; another firmware version may differ.
 
