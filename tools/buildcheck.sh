@@ -52,7 +52,7 @@ flags="-target aarch64-unknown-freebsd15.1 -fsyntax-only -std=gnu17
     -nostdinc -ffreestanding -fno-common -mgeneral-regs-only -ffixed-x18
     -D_KERNEL -DKLD_MODULE -DHAVE_KERNEL_OPTION_HEADERS -DINTRNG
     -include $gen/opt_global.h -I$gen -I$sys -I$sys/contrib/ck/include
-    -Idriver/include
+    -Idriver/include -Idriver/rp1
     -Wall -Wstrict-prototypes -Wmissing-prototypes -Wpointer-arith
     -Wcast-qual -Wundef -Wno-pointer-sign -D__printf__=__freebsd_kprintf__
     -Wmissing-include-dirs -Wno-unknown-pragmas -Wswitch -Werror"

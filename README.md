@@ -44,13 +44,13 @@ Loading changes nothing in the fan's PWM channel; after any unload the fan keeps
 
 | Command | Needs | Does |
 | --- | --- | --- |
-| `make test` | a C compiler | host tests of the 11 `driver/*/*_logic.c` files |
+| `make test` | a C compiler | host tests of the 11 `driver/*/*_logic.c` files and `tools/rp1peek` |
 | `make coverage` | a C compiler, gcov | the same, fails below 98% of lines in a file (now 100%) |
 | `make buildcheck` | clang or Docker, FreeBSD 15.1 sources in `FBSD_SRC` | syntax check of the 34 kernel files against the 15.1 headers |
 
 ## Status
 
-Nothing has run on a board: it was unreachable, so every module is "not run on a board" and the statements about registers that no allowed source gives are marked **[U]**. Each document carries its own board procedure:
+No module of the driver has run on a board yet. The firmware's register state has been read on the board with `tools/rp1peek` (a read-only module, `make -C tools/rp1peek`, then `kldload ./rp1peek.ko; sysctl -n debug.rp1peek.dump; kldunload rp1peek`); what that settled is marked **[M]**, the rest **[U]**. Each document carries its own board procedure:
 
 - [docs/hardware.md](docs/hardware.md), [docs/clocks.md](docs/clocks.md), [docs/interrupts.md](docs/interrupts.md): reads and checks (phase 0a, clocks, C1/C2).
 - [docs/gpio.md](docs/gpio.md): jumper test and edge counting.

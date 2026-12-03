@@ -76,7 +76,8 @@ int		rp1ClkDivider(uint64_t parentHz, uint64_t hz, uint32_t *divInt,
  * What rp1ClockStart() does with a generator that reads ctrl, divInt,
  * divFrac when it wants the words want*: 0 and *write false when it
  * already runs with them, 0 and *write true when it is stopped, EBUSY
- * when it runs with other words (someone else set it up).
+ * when it runs with other words (someone else set it up).  CTRL bit 28,
+ * which the chip sets on a running generator, is left out of the match.
  */
 int		rp1ClkStartStep(const uint32_t cur[3], const uint32_t want[3],
 		    bool *write);

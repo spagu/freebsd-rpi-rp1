@@ -13,6 +13,7 @@ help:
 	@echo "make coverage    host tests; fails below 98% of lines in a file"
 	@echo "make buildcheck  syntax check of the kernel files, no FreeBSD needed"
 	@echo "make modules     build every module under driver/ (FreeBSD)"
+	@echo "make -C tools/rp1peek  read-only register dump module (FreeBSD)"
 	@echo "make install     modules to KMODDIR, man pages to MANDIR (root)"
 	@echo "make load        load rp1, then MODS; show the log (root)"
 	@echo "make unload      unload MODS in reverse, then rp1; the fan runs on"
@@ -57,5 +58,6 @@ status:
 clean:
 	cd tests && $(MAKE) clean
 	-cd driver && $(MAKE) clean
+	-cd tools/rp1peek && $(MAKE) clean
 
 .PHONY: help test coverage buildcheck modules install load unload status clean

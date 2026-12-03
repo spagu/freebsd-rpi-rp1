@@ -31,6 +31,19 @@ Related documents: [clocks.md](clocks.md) (clock block, resets), [gpio.md](gpio.
 
 The mapping is made with `pmap_mapdev_attr()`, one 4 KiB block at a time **[R]** (`driver/rp1fan_map.c`). The block offsets agree with RP1 datasheet Table 2 and `Rp1.h` **[R]**. The PWM1 clock registers are in no allowed source; they are known only because the fan runs with them **[M]**.
 
+## Read on the board
+
+`tools/rp1peek` is a module that reads and prints the registers below and writes none: `kldload ./rp1peek.ko; sysctl -n debug.rp1peek.dump; kldunload rp1peek`. It takes `PBAR` from ACPI, stops when the chip identifier is wrong, and maps each range Device-nGnRE only for the read. The ranges are the blocks that are RP1's own and always clocked (system information, resets, clocks, PLLs, pin control, RIO, pads of all three banks, the vector registers); no function block, because one with its clock stopped may not answer.
+
+| Item | Read | Where the rest is |
+| --- | --- | --- |
+| `PBAR`, `PINT` | `0x1f00000000`, `0x105` (261), from `acpidump -dt` **[M]** | [bus-design.md](bus-design.md) |
+| system information | `0x00` `0x20001927`, `0x04` 2, `0x08` to `0x10` 0, `0x14` to `0x1c` three words that look random **[M]**; meaning of all but `0x00` **[U]** | - |
+| resets `0x14000` to `0x14010` | all 0 **[M]** | [clocks.md](clocks.md) |
+| clocks, PLLs | 9 generators running, `PLL_SYS` locked, the other two stopped **[M]** | [clocks.md](clocks.md) |
+| pin control, RIO, pads | [gpio.md](gpio.md), "As the firmware leaves the pins" | [gpio.md](gpio.md) |
+| vector registers | ENABLE on 31 and 36 only **[M]** | [interrupts.md](interrupts.md), check "rows" |
+
 ## Block table
 
 Offsets are from the base (RP1 datasheet Table 2, `Rp1.h`) **[R]**. Every APB and AHB block sits in a 16 KiB slot, the USB controllers in 1 MiB each **[R]** (RP1 datasheet, Table 1; `Rp1.h:110`). IRQ is the RP1 vector number (`RP1_INT_*`, `Rp1.h:115-175`) **[R]**; how a vector reaches the CPU is in [interrupts.md](interrupts.md). Kind and clock are from the datasheet section named; "-" means no allowed source says.
@@ -79,7 +92,7 @@ None of the following is in an allowed source read:
 | PHY address | **[U]**; let `miibus` probe and read `devinfo -rv`, or read PHY id registers 2 and 3 at each MDIO address |
 | PHY part | **[U]**; same read of PHY id registers 2 and 3, then match in `sys/dev/mii/miidevs` |
 | RGMII delays (PHY or MAC) | **[U]**; read `eth_cfg` CLKGEN bit 9 after boot and the PHY's delay settings over MDIO |
-| PHY reset line | **[U]**, thought to be an RP1 pin of bank 1; check: bank 1 pin control and RIO OE/OUT, see [gpio.md](gpio.md) |
+| PHY reset line | **[U]**, thought to be an RP1 pin of bank 1; without an Ethernet driver GPIO32 is not driven and GPIO28 is driven high **[M]**; check: bank 1 again with the link up, see [gpio.md](gpio.md) |
 | MAC address | **[U]**; `acpidump -dt` for a MAC property; read the GEM specific-address registers (`CGEM_SPEC_ADDR_LOW/HI`) after boot; `edk2:` has no RP1 Ethernet or MAC code **[R]** |
 | GEM without writes to `eth_cfg` | **[U]**; read `eth_cfg` CONTROL and CLKGEN after boot; reach link on the board |
 

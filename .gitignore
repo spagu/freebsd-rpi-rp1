@@ -13,6 +13,9 @@ opt_*.h
 /driver/*/@
 /driver/*/arm64
 /driver/*/machine
+/tools/*/@
+/tools/*/arm64
+/tools/*/machine
 
 # Host test output
 *.gcda

@@ -62,6 +62,8 @@
 #define	RP1_CLK_GEN_DIV_FRAC(g)	(RP1_CLK_GEN_CTRL(g) + 8)
 #define	RP1_CLK_GEN_PWM1	7	/* [M]; rp1fan's unless hw.rp1.pwm1=1 */
 #define	RP1_CLK_CTRL_ENABLE	0x00000800u	/* bit 11 [M] */
+/* Set by the chip on every enabled generator, never written [M]. */
+#define	RP1_CLK_CTRL_RUNNING	0x10000000u	/* bit 28, meaning [U] */
 #define	RP1_CLK_CTRL_AUXSRC	0x000003e0u	/* [9:5], a reading of 0x40 [U] */
 #define	RP1_CLK_CTRL_AUXSRC_SHIFT 5
 #define	RP1_CLK_AUXSRC_XOSC	2u		/* 0x40 [M] = crystal */

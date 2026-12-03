@@ -26,6 +26,8 @@ All notable changes to this project will be documented in this file.
 - Top `Makefile`: `install` (`KMODDIR`, `MANDIR`), `load`, `unload` (`MODS`), `status`.
 - Host tests for the new logic files: 11 files at 100% of lines.
 - [docs/ethernet.md](docs/ethernet.md), [docs/pwm.md](docs/pwm.md), [docs/uart.md](docs/uart.md), [docs/i2c.md](docs/i2c.md), [docs/spi.md](docs/spi.md).
+- `tools/rp1peek`: a read-only module that prints the RP1 registers the firmware leaves set (`sysctl debug.rp1peek.dump`), with host tests for its range table and output.
+- Phase 0a on the board: `PBAR`, `PINT`, the shared interrupt line, the vector registers, the clock generators, the three PLLs, the resets block and the pins of all three banks as the firmware leaves them, written into [docs/hardware.md](docs/hardware.md), [docs/clocks.md](docs/clocks.md), [docs/gpio.md](docs/gpio.md) and [docs/interrupts.md](docs/interrupts.md).
 
 ### Changed
 - [docs/hardware.md](docs/hardware.md) and [docs/plan.md](docs/plan.md): facts re-sourced to the RP1 datasheet, the UEFI firmware and the FreeBSD tree; the working assumptions carry the outcome of phase 0.
@@ -39,6 +41,7 @@ All notable changes to this project will be documented in this file.
 - README rewritten: module table, build, test and status.
 
 ### Fixed
+- `rp1ClockStart` would have refused PWM1 with `EBUSY` while `rp1fan` runs it: the chip sets CTRL bit 28 on a running generator, which the match now leaves out.
 - Interrupt teardown: a barrier so no filter runs while a vector is removed.
 - `rp1spi`: a transfer in a no-sleep context returns `EBUSY` instead of sleeping.
 - `rp1spi`: frame count overflow.

@@ -116,7 +116,8 @@ rp1ClkStartStep(const uint32_t cur[3], const uint32_t want[3], bool *write)
 		*write = true;
 		return (0);
 	}
-	if (cur[0] == (want[0] | RP1_CLK_CTRL_ENABLE) && cur[1] == want[1] &&
+	if ((cur[0] & ~RP1_CLK_CTRL_RUNNING) ==
+	    (want[0] | RP1_CLK_CTRL_ENABLE) && cur[1] == want[1] &&
 	    cur[2] == want[2])
 		return (0);
 	return (EBUSY);

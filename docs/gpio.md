@@ -12,7 +12,25 @@ RP1 has 28 user GPIOs, GPIO0 to 27, in bank 0 (`IO_BANK0`), which implement the 
 | 1 | see below | `0xd4000` | `0xe4000` | `0xf4000` | as bank 0 **[U]** |
 | 2 | see below | `0xd8000` | `0xe8000` | `0xf8000` | as bank 0 **[U]** |
 
-Bank 2 pin control and pads are **[M]** (fan module, entry 11 of bank 2). The datasheet documents bank 0 only. The pin count of banks 1 and 2, and the numbering that makes them GPIO28 to 33 and GPIO34 to 53 (54 pins in all), is **[U]**; the fan module's name GPIO45 for entry 11 of bank 2 fits it. Check, read only: read the CTRL word of every entry of banks 1 and 2; an implemented pin resets to FUNCSEL `0x1f` or holds a function, an entry past the end of the bank is expected to read 0.
+Bank 2 pin control and pads are **[M]** (fan module, entry 11 of bank 2). The datasheet documents bank 0 only. The pin count of banks 1 and 2, and the numbering that makes them GPIO28 to 33 and GPIO34 to 53 (54 pins in all), is **[U]**; the fan module's name GPIO45 for entry 11 of bank 2 fits it. On the board, entries 0 to 5 of bank 1 and 0 to 19 of bank 2 all hold a FUNCSEL of `0x1f` or a function (table below) **[M]**; the entries after them were not read, so the end of each bank is still **[U]**. Check, read only: read one entry past each end; an entry past the end is expected to read 0.
+
+## As the firmware leaves the pins
+
+Read on the board with `rp1peek` ([hardware.md](hardware.md)), `rp1fan` running, no module of this repository loaded **[M]**. FUNCSEL is CTRL [4:0]; 5 is SYS_RIO, `0x1f` no function.
+
+| Bank | Pins | FUNCSEL | RIO OE and OUT |
+| --- | --- | --- | --- |
+| 0 | GPIO0, 1 | 5 | 0, 0; both read 1 at RIO `0x08` and `0x0c` |
+| 0 | GPIO2 to 27 | `0x1f` | 0 |
+| 1 | entry 0 (GPIO28) | 5 | 1, 1 |
+| 1 | entry 1 (GPIO29) | `0x1f`, CTRL `0x0010001f` (IRQMASK edge low set, F_M 0) | 0 |
+| 1 | entries 2 to 5 | `0x1f` | 0 |
+| 2 | entries 0, 8, 10, 12, 15 | 5 | 1, 1 |
+| 2 | entry 9 | 2 | 0 |
+| 2 | entry 11 (GPIO45, fan) | 0 | 1, 1 (FUNCSEL 0 drives the pin from PWM1, not RIO) |
+| 2 | every other entry | `0x1f` | 0 |
+
+RIO words: bank 0 `0x00` 0, `0x04` 0, `0x08` 3, `0x0c` 3; bank 1 1, 1, 3, 3; bank 2 `0x9d01`, `0x9d01`, `0x89ff1`, `0x89ff1` **[M]**. In every bank the word at `0x04` has a bit exactly for the pins with FUNCSEL 5 that the firmware drives, `0x00` repeats it, and `0x08` and `0x0c` carry the input levels; that fits OUT, OE, NOSYNC_IN, SYNC_IN below but is not the jumper check. Pads of bank 0: GPIO0 and 1 `0x5a` (input enabled, pull-up), GPIO2 to 9 `0x9a` (output disabled, input off, pull-up), GPIO10 to 27 `0x96` (output disabled, input off, pull-down) **[M]**.
 
 `PCIE_INTE` at `+0x11c` and `PCIE_INTS` at `+0x124` of the pin control block are per-pin bit masks, bit j for pin j **[R]** (RP1 datasheet, Table 6, Tables 16 and 18). One interrupt vector per bank: 0, 1, 2 ([interrupts.md](interrupts.md)); `rp1gpio` uses vector 0 only (below, "Interrupts and edge counting").
 
@@ -87,7 +105,7 @@ Base is the RIO address of the bank. The datasheet names four registers, `RIO_OU
 | `0x08` | NOSYNC_IN **[U]** |
 | `0x0c` | SYNC_IN **[U]** |
 
-The offsets assume the order of section 3.3 at 4-byte steps. Check on the board: with a header pin jumpered to another, set the first as output through `0x04` and `0x00`, and read `0x08` and `0x0c` of the second.
+The offsets assume the order of section 3.3 at 4-byte steps. The firmware's state fits them ("As the firmware leaves the pins" above) **[M]**, without telling OUT from OE or the two inputs apart. Check on the board: with a header pin jumpered to another, set the first as output through `0x04` and `0x00`, and read `0x08` and `0x0c` of the second.
 
 Atomic aliases of each register: `+0x1000` XOR, `+0x2000` SET, `+0x3000` CLR; writing direction and value through SET and CLR needs no lock **[R]** (RP1 datasheet, sections 2.4 and 3.3).
 
@@ -158,8 +176,8 @@ The datasheet calls banks 1 and 2 internal and names none of their pins. The sch
 | GPIO | Use | Status and check |
 | --- | --- | --- |
 | 45 (bank 2, entry 11) | fan PWM, PWM1 channel 3, function 0 | **[M]** (fan module) |
-| 32 (bank 1, entry 4) | Ethernet PHY reset, active low | **[U]**; read bank 1 CTRL entry 4 (FUNCSEL 5 expected) and RIO OE and OUT bit 4 (both 1 expected) while the link is up |
-| 44 (bank 2, entry 10) | power LED "PWR" | **[U]**; read bank 2 CTRL entry 10 and RIO OE and OUT bit 10 with the LED on |
+| 32 (bank 1, entry 4) | Ethernet PHY reset, active low | **[U]**; with no Ethernet driver the entry has FUNCSEL `0x1f` and RIO OE bit 4 is 0 **[M]**, so the firmware does not drive it. The only bank 1 pin it drives is entry 0 (GPIO28), high **[M]**. Check: read bank 1 again while `rp1eth` has the link up |
+| 44 (bank 2, entry 10) | power LED "PWR" | **[U]**; entry 10 has FUNCSEL 5 and RIO OE and OUT bit 10 set, a driven high output **[M]**. Check: the LED's state at the same time, or toggle the bit once with the owner watching |
 | fan tach | the fan connector has a tach line (Pi documentation) | which pin, and whether PWM1 + `0x3c` holds a speed, is **[U]**; the datasheet lists `0x3c` as `CHAN2_PHASE` (Table 25). Check: read PWM1 + `0x3c` at two fan speeds |
 
 Which pin drives the activity LED "ACT", and whether it is an RP1 pin at all, is in no allowed source read **[U]**; check: look for a bank 1 or 2 RIO output that follows disk activity.
@@ -169,7 +187,7 @@ Which pin drives the activity LED "ACT", and whether it is an RP1 pin at all, is
 | Item | Check |
 | --- | --- |
 | RIO offsets of OUT, OE, NOSYNC_IN, SYNC_IN | jumpered pin, see above |
-| Pin count and numbering of banks 1 and 2 | read every CTRL entry of both banks |
+| End of banks 1 and 2 | read one entry past entries 5 and 19 |
 | Pins 32 and 44 as PHY reset and power LED | the reads in the table above |
 | Fan tach path | read PWM1 + `0x3c` at two fan speeds |
 | Edge counting on bank 0 | the jumper check in "Interrupts and edge counting" |

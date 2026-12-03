@@ -21,7 +21,7 @@ All **[R]** (RP1 datasheet, sections named).
 | PWM runs from `clk_pwm`, up to 150 MHz; its register interface from `clk_sys` | 2.5.5, 3.4.3 |
 | the SDIO tuning DLL uses the `PLL_SYS` VCO "at 1GHz" | 4.1 |
 
-The datasheet gives the core VCO as 2 GHz in 2.5.2 and the `PLL_SYS` VCO as 1 GHz in 4.1; which one the board runs is **[U]**. Check: read the PLL registers on the board once their layout is known (below), or count a known clock.
+The datasheet gives the core VCO as 2 GHz in 2.5.2 and the `PLL_SYS` VCO as 1 GHz in 4.1. The `PLL_SYS` words on the board read as a 1 GHz VCO if the layout guessed under "PLLs" holds; until a known clock is counted that stays **[U]**.
 
 ## The block
 
@@ -39,9 +39,35 @@ Known from the fan module, for `clk_pwm1` only **[M]** (`rp1fan`, `driver/rp1fan
 
 So for `clk_pwm1`: CTRL at the generator's offset, the integer divider at +4, the fraction at +8, enable at CTRL bit 11, a source field that takes `0x40` for the crystal **[M]**. That the source field is CTRL [9:5] with value 2 for the crystal is a reading of `0x40`, **[U]**.
 
-That every other generator follows the same pattern, with CTRL at `0x14 + 0x10 * g` for generators g = 0 to 27 (`0x14` to `0x1c4`; clk_pwm1 is g = 7), is **[U]**; `rp1` reads them that way. Also **[U]**: which clock each generator other than clk_pwm1 is, a second source field in CTRL for some generators, a divider of 0 meaning 65536, the width of each divider, a read-only status word per generator, and which generators have a fraction. Check, read only: `sysctl dev.rp1.0.clock` dumps `0x18014` to `0x181cf` on the board (below); a generator in use shows CTRL bit 11 set and a non-zero divider at +4, an unused slot reads 0. Compare the rate it gives with a known one: `clk_uart` against a baud rate the firmware's console uses, `clk_pwm1` against the fan module's.
-
 `rp1` writes `0x84` to `0x8c` only with `hw.rp1.pwm1=1`, and then only through `rp1ClockStart` for `rp1pwm` (below); without the tunable the standalone fan module owns them.
+
+## The block as the firmware leaves it
+
+Read on the board with `rp1peek` ([hardware.md](hardware.md)), `rp1fan` running, `0x18000` to `0x181cf` **[M]**. The words fall into 16-byte groups that fit the layout above: CTRL at `0x14 + 0x10 * g`, DIV_INT at +4, DIV_FRAC at +8, and a fourth word at +`0xc`; g = 7 holds the fan module's values.
+
+| g | CTRL at | CTRL | DIV_INT | DIV_FRAC | +`0xc` |
+| --- | --- | --- | --- | --- | --- |
+| 0 | `0x14` | `0x00000002` | 1 | 0 | 4 |
+| 1 | `0x24` | 0 | 1 | 0 | 1 |
+| 2 | `0x34` | 0 | 0 | 0 | 1 |
+| 3, 5 | `0x44`, `0x64` | `0x10000800` | 1 | 0 | 1 |
+| 4 | `0x54` | `0x10000840` | 1 | 0 | 1 |
+| 6 | `0x74` | `0x01000000` | 1 | 0 | 1 |
+| 7 (clk_pwm1) | `0x84` | `0x10000840` | 8 | `0x23550000` | 1 |
+| 8 to 12 | `0x94` to `0xd4` | 0 | 1 | 0 | 1 |
+| 13 to 18 | `0xe4` to `0x134` | `0x10000800` | 1 | 0 | 1 |
+| 19 to 21 | `0x144` to `0x164` | 0 | 1 | 0 | 1 |
+| 22 to 27 | `0x174` to `0x1c4` | `0x01000000` | 1 | 0 | 1 (g = 27: not read) |
+
+The words before g = 0 are `0x18000` 0, `0x18004` 0, `0x18008` 1, `0x1800c` 0, `0x18010` 1 **[M]**.
+
+What the table shows and what it does not:
+
+- CTRL bit 28 is set on every generator with bit 11 set, and the fan module writes `0x840` to g = 7, so the chip sets bit 28 itself **[M]**. That it means "running" is **[U]**. `rp1ClockStart` leaves it out when it compares a running generator with the words it wants (`RP1_CLK_CTRL_RUNNING`).
+- Nine generators run: g = 3, 4, 5, 7 and 13 to 18 **[M]**. Only g = 4 and g = 7 have source field 2 (the crystal): g = 4 runs at 50 MHz, g = 7 at 6144003 Hz. The other seven have source field 0, whose parent is **[U]**, so `rp1` decodes their rate as 0.
+- g = 0 has CTRL `0x2` and a fourth word of 4, every other generator CTRL [1:0] = 0 and a fourth word of 1. A reading: CTRL [1:0] selects among glitch-free sources and the fourth word shows the selected one as a one-hot bit **[U]**.
+- CTRL bit 24 is set on g = 6 and g = 22 to 27, all stopped; meaning **[U]**.
+- A DIV_INT of 1 everywhere except g = 2 (0) and g = 7 (8). Which generator is `clk_sys`, `clk_uart` or `clk_pwm0`, and the divider widths, are still **[U]**: the check is the phase 2 run below.
 
 ## What rp1 does
 
@@ -54,11 +80,24 @@ Phase 2 as written in `driver/rp1/rp1_clk.c` and `rp1_clk_logic.c`; not run on t
 - **On and off.** `rp1ClockEnable` and `rp1ClockDisable` write only CTRL bit 11, through the block's SET and CLR aliases (`+0x2000`, `+0x3000`; `clocks_main` has them, RP1 datasheet Table 2). They count users per generator. The first enable sets the bit if it is clear and remembers that `rp1` started the generator; the last disable clears it only then, so a generator the firmware left running keeps running. `detach` stops any generator `rp1` started that a child left on. Refused with `EPERM`: generator 7 (clk_pwm1) unless `hw.rp1.pwm1=1`, and the generator mapped to `RP1_CLK_SYS` (stopping it stops every register interface).
 - **Start at a rate.** `rp1ClockStart(child, clock, hz)` (phase 6, for `rp1pwm`'s PWM1) computes DIV_INT and DIV_FRAC for hz from the crystal, rounded to 1/65536, DIV_INT at most `0xffff` (its width is **[U]**). A stopped generator gets rp1fan's sequence **[M]**: CTRL = source crystal (`0x40`), DIV_INT, DIV_FRAC, then CTRL with bit 11. A generator already running with exactly these words is left alone (0); one running with other words is refused with `EBUSY`. Not counted, and `rp1` never stops a generator it started this way, also not at detach: `clk_pwm1` drives the fan. Same `EPERM` rule as on and off. 6144000 Hz gives `8`, `0x23550000`, rp1fan's words (host test). Code in `rp1_clk.c`, `rp1ClkDivider` and `rp1ClkStartStep` in `rp1_clk_logic.c`.
 
-The phase 2 board run: load `rp1` with rp1fan running, read `sysctl dev.rp1.0.clock`, check that generator 7 shows `0x840`, 8, `0x23550000` and 6144003 Hz, and that the fan keeps running after `kldunload rp1`. Then find the generator that changes when a header UART's baud rate base is known, and set `hw.rp1.clock.uart` to it; the same for `clk_sys` against I2C or SPI timing. Only then try on and off, on a generator no running block uses.
+The phase 2 board run: load `rp1` with rp1fan running, read `sysctl dev.rp1.0.clock`, check that generator 7 shows `0x10000840`, 8, `0x23550000` and 6144003 Hz, and that the fan keeps running after `kldunload rp1`. Then find the generator that changes when a header UART's baud rate base is known, and set `hw.rp1.clock.uart` to it; the same for `clk_sys` against I2C or SPI timing. Only then try on and off, on a generator no running block uses.
 
 ## PLLs
 
-No allowed source gives the register layout of a PLL: lock bit, reference and feedback dividers, post dividers, power-down bits are all **[U]**. Check, read only: dump the first `0x20` bytes of each PLL block on the board and look for a lock bit and divider values that give 1 GHz or 2 GHz from 50 MHz. Phase 2 does not write PLLs.
+No allowed source gives the register layout of a PLL: lock bit, reference and feedback dividers, post dividers, power-down bits are all **[U]**. The first `0x20` bytes of each block, read on the board **[M]**:
+
+| Offset | `PLL_SYS` `0x20000` | `PLL_AUDIO` `0x24000` | `PLL_VIDEO` `0x28000` |
+| --- | --- | --- | --- |
+| `0x00` | `0x80000001` | `0x00000001` | `0x00000001` |
+| `0x04` | `0x00000004` | `0x0000003f` | `0x0000003f` |
+| `0x08` | `0x00000014` | 0 | 0 |
+| `0x0c` | 0 | 0 | 0 |
+| `0x10` | `0x00051010` | `0x00077000` | `0x00077000` |
+| `0x14` | `0x80000800` | `0x80010000` | `0x80010000` |
+| `0x18` | `0x00010000` | `0x80010000` | `0x00010000` |
+| `0x1c` | 0 | 0 | 0 |
+
+A reading that fits every word, all **[U]**: `0x00` has a lock flag in bit 31 and the reference divider in [5:0] (1); `0x04` holds power-down bits, all six set in the two stopped PLLs; `0x08` is the feedback divider, 20 for `PLL_SYS`, so its VCO runs at 50 MHz × 20 = 1 GHz; `0x10` holds two post dividers in [18:16] and [14:12], 5 and 1 for `PLL_SYS`, which gives 200 MHz, the datasheet's typical `clk_sys`; `0x14` bits [11:8] = 8 would give 125 MHz, the RGMII clock. `PLL_AUDIO` and `PLL_VIDEO` are stopped: no lock bit, feedback divider 0 **[M]**. The check: count a known clock (phase 2). Phase 2 does not write PLLs.
 
 ## Default rates
 
@@ -69,7 +108,7 @@ No allowed source gives the register layout of a PLL: lock bit, reference and fe
 ## Resets
 
 - A `resets` block exists at `0x14000`, atomic aliases included, in the address map **[R]** (RP1 datasheet, Table 2; `edk2:Silicon/RaspberryPi/RpiSiliconPkg/Include/Rp1.h:24`). The datasheet has no chapter and no register list for it; the PDF text contains only the Table 2 row **[R]**. The firmware does not touch it **[R]** (`edk2:Silicon/RaspberryPi/RpiSiliconPkg/Drivers/Rp1BusDxe/Rp1BusDxe.c` uses only the system information and PCIe blocks).
-- Per-block reset is therefore **[U]**. Check: read `0x14000` to `0x14010` on the board. Phase 2 treats resets as "none known" and relies on clock gating; the contract has no reset call ([bus-design.md](bus-design.md)).
+- `0x14000` to `0x14010` read 0 on the board **[M]**. Whether a set bit holds a block in reset or releases it is **[U]**, so per-block reset stays **[U]**. Phase 2 treats resets as "none known" and relies on clock gating; the contract has no reset call ([bus-design.md](bus-design.md)).
 - The Ethernet wrapper reports illegal AXI bursts that "will need block reset, and maybe system reset" **[R]** (RP1 datasheet, Table 135); how that block reset is done is **[U]**.
 - How the whole chip is reset from the BCM2712 side is in no allowed source read **[U]**; this project does not need it.
 - Reset-release timing inside RP1 is unknown.

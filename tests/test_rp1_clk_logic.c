@@ -134,6 +134,9 @@ testStartStep(void)
 	cur[1] = PWM1_DIV_INT;
 	cur[2] = PWM1_DIV_FRAC;
 	CHECK(rp1ClkStartStep(cur, want, &write) == 0 && !write);
+	/* As the board reads it [M]: bit 28 set by the chip, still a match. */
+	cur[0] = PWM1_CTRL | RP1_CLK_CTRL_ENABLE | RP1_CLK_CTRL_RUNNING;
+	CHECK(rp1ClkStartStep(cur, want, &write) == 0 && !write);
 	/* Running otherwise: somebody else's, refused. */
 	cur[2] = 0;
 	CHECK(rp1ClkStartStep(cur, want, &write) == EBUSY && !write);
