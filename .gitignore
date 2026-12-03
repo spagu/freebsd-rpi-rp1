@@ -19,6 +19,7 @@ opt_*.h
 *.gcno
 *.gcov
 /tests/build/
+/tests/test_*_logic
 
 # Editor and OS files
 .DS_Store

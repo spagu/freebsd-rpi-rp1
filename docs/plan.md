@@ -2,7 +2,9 @@
 
 Goal: the functions of the RP1 chip that FreeBSD 15.1 leaves without a driver on a Raspberry Pi 5 (Ethernet, GPIO, I2C, SPI, PWM, header UARTs, LEDs) usable through FreeBSD's own frameworks, from loadable modules on stock GENERIC.
 
-State: no code. The facts behind this plan are in [background.md](background.md) and [hardware.md](hardware.md).
+State: `rp1` (phase 1, without the clock dump) and `rp1gpio` (phase 3) are written and pass the host tests and a syntax check against the 15.1 headers; neither has run on the board. Phase 0 source research is done: interrupts, FreeBSD attach points, block offsets, GPIO, clocks and board facts are written down from the allowed sources; what they do not cover (clock and PLL registers, RIO offsets, the RP1 pins of banks 1 and 2, the Ethernet PHY) is marked **[U]** with a board check. The board reads of phase 0a were not done, because the board was unreachable; the checks that need it are listed in each document.
+
+Documents: [background.md](background.md) (what the board shows), [hardware.md](hardware.md) (address map, blocks, Ethernet board facts), [clocks.md](clocks.md) (clock block, resets), [gpio.md](gpio.md) (pins and header), [interrupts.md](interrupts.md), [freebsd.md](freebsd.md) (what the tree already has), [bus-design.md](bus-design.md) (the `rp1` module and its contract).
 
 ## Constraints set by the project owner
 
@@ -41,25 +43,25 @@ The interface between `rp1` and its children (clock on and off, reset, interrupt
 | 2. Clocks and resets | read-only dump of every clock and reset matches the firmware's state; then on and off for one unused block |
 | 3. GPIO, no interrupts | `/dev/gpioc0`; a header pin driven and read back through a jumper |
 | 4. Interrupts | a GPIO edge counted; depends on the answer from phase 0 |
-| 5. Ethernet | link, address from DHCP, a file transferred with its checksum, 20 load and unload cycles |
+| 5. Ethernet | link, address from DHCP, a file transferred with its checksum, 20 load and unload cycles; depends on the `cgem` route decision (OF-node workaround or FreeBSD patch, see [freebsd.md](freebsd.md)) |
 | 6. PWM | a header pin's duty measured; the fan module turned into a client of `rp1pwm` |
 | 7. I2C, SPI, UARTs | one device on each bus read; a loop-back on a header UART |
 | 8. Release 0.1.0 | install target, manual pages, test table |
 
-Phase 4 may move after phase 5 or before phase 3 once phase 0 has shown how interrupts arrive.
+Phase 0 has shown that interrupts arrive by route A ([interrupts.md](interrupts.md)), through `rp1` itself, so phase 4 keeps its place after phase 3. Phase 5 needs interrupts and the `cgem` decision.
 
 ## Working assumptions
 
 Each is a guess until the named phase has read the source or the board.
 
-| Assumption | Why it matters | Settled in |
-| --- | --- | --- |
-| The firmware leaves RP1 configured and its registers mapped at `0x1f00000000` on every boot and firmware version | the bus module has no other way to find the chip | 0, 1 |
-| A module can create a bus device with no ACPI node behind it and give its children memory and interrupt resources | it is the route without a kernel rebuild and without a firmware change | 0, 1 |
-| The interrupts of RP1 blocks other than USB reach the interrupt controller, or can be made to by writing RP1's own registers | Ethernet and GPIO events need them | 0, 4 |
-| `cgem(4)` can attach to a parent that is neither device tree nor ACPI with a small front-end | otherwise the Ethernet step is a driver, not an attachment | 0 |
-| Two modules writing RP1's clock and pin registers do not collide while the fan module is still independent | the fan must keep running during phases 1 to 5 | 1, 2 |
-| The Ethernet PHY has a driver in `miibus(4)` and its reset line is an RP1 pin | it sets the dependency of `rp1eth` on `rp1gpio` | 0, 5 |
+| Assumption | Why it matters | Settled in | Outcome of phase 0 |
+| --- | --- | --- | --- |
+| The firmware leaves RP1 configured and its registers mapped at `0x1f00000000` on every boot and firmware version | the bus module has no other way to find the chip | 0, 1 | The firmware patches `PBAR` of `\_SB_.RP1B` to BAR1 **[R]**; the value on this board is **[M]**. Other firmware versions and a boot with RP1 not configured: **[U]**, `attach` fails with `ENXIO`. |
+| A module can create a bus device with no ACPI node behind it and give its children memory and interrupt resources | it is the route without a kernel rebuild and without a firmware change | 0, 1 | Yes: `rp1` attaches under `acpi_syscontainer` through `identify` **[R]**; board load still to do. |
+| The interrupts of RP1 blocks other than USB reach the interrupt controller, or can be made to by writing RP1's own registers | Ethernet and GPIO events need them | 0, 4 | Settled on paper as route A: shared line, `rp1` implements `bus_setup_intr` itself **[R]**. Pending board check C1 ([interrupts.md](interrupts.md)). |
+| `cgem(4)` can attach to a parent that is neither device tree nor ACPI with a small front-end | otherwise the Ethernet step is a driver, not an attachment | 0 | No, not for a plain attachment: `cgem` needs an OF node, and its symbols are static **[R]**. It needs an OF-node workaround or a FreeBSD patch ([freebsd.md](freebsd.md)); undecided. |
+| Two modules writing RP1's clock and pin registers do not collide while the fan module is still independent | the fan must keep running during phases 1 to 5 | 1, 2 | The fan's blocks and registers are known from the fan module **[M]** and are disjoint from what `rp1` and `rp1gpio` write first ([bus-design.md](bus-design.md)); runtime behaviour is **[U]**. |
+| The Ethernet PHY has a driver in `miibus(4)` and its reset line is an RP1 pin | it sets the dependency of `rp1eth` on `rp1gpio` | 0, 5 | Open: no allowed source names the PHY part, its MDIO address or its reset line **[U]**. Checks in [hardware.md](hardware.md): PHY id registers over MDIO, and the state of RP1 GPIO32 ([gpio.md](gpio.md)). Until then `rp1eth` is planned to depend on `rp1gpio`. |
 
 ## The fan module
 

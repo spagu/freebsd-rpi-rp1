@@ -1,0 +1,135 @@
+# RP1 GPIO and the 40-pin header
+
+Register layout of RP1's pin control, the header map and the other RP1 pins the board uses. Marks and source names as in [hardware.md](hardware.md); `RP1 datasheet` sections 3.1 and 3.3.
+
+## Banks
+
+RP1 has 28 user GPIOs, GPIO0 to 27, in bank 0 (`IO_BANK0`), which implement the 40-pin header; `IO_BANK1` and `IO_BANK2` are "reserved for internal use" **[R]** (RP1 datasheet, section 3.1). Offsets are from the RP1 base **[R]** (RP1 datasheet, Table 2).
+
+| Bank | Pins | Pin control | RIO data | Pads | Interrupt enable / status |
+| --- | --- | --- | --- | --- | --- |
+| 0 | GPIO0 to 27 | `0xd0000` | `0xe0000` | `0xf0000` | `+0x11c` / `+0x124` |
+| 1 | see below | `0xd4000` | `0xe4000` | `0xf4000` | as bank 0 **[U]** |
+| 2 | see below | `0xd8000` | `0xe8000` | `0xf8000` | as bank 0 **[U]** |
+
+Bank 2 pin control and pads are **[M]** (fan module, entry 11 of bank 2). The datasheet documents bank 0 only. The pin count of banks 1 and 2, and the numbering that makes them GPIO28 to 33 and GPIO34 to 53 (54 pins in all), is **[U]**; the fan module's name GPIO45 for entry 11 of bank 2 fits it. Check, read only: read the CTRL word of every entry of banks 1 and 2; an implemented pin resets to FUNCSEL `0x1f` or holds a function, an entry past the end of the bank is expected to read 0.
+
+`PCIE_INTE` at `+0x11c` and `PCIE_INTS` at `+0x124` of the pin control block are per-pin bit masks, bit j for pin j **[R]** (RP1 datasheet, Table 6, Tables 16 and 18). One interrupt vector per bank: 0, 1, 2 ([interrupts.md](interrupts.md)).
+
+## Pin control, per pin
+
+For pin j of a bank (j = pin minus the first pin of the bank): STATUS at `+8*j`, CTRL at `+8*j+4` **[R]** (RP1 datasheet, Table 6).
+
+| CTRL field | Bits | Notes |
+| --- | --- | --- |
+| FUNCSEL | [4:0] | reset `0x1f` ("NULL", no function); 0 to 8 select a0 to a8; **5 = SYS_RIO** (plain GPIO) |
+| F_M | [11:5] | filter and debounce time constant, reset 4 |
+| OUTOVER | [13:12] | output override |
+| OEOVER | [15:14] | output-enable override |
+| INOVER | [17:16] | input override |
+| IRQMASK | 20 to 27 | edge low 20, edge high 21, level low 22, level high 23, filtered edge low 24, filtered edge high 25, debounced level low 26, debounced level high 27 |
+| IRQRESET | 28 | write 1 to clear the edge detectors; self clearing |
+| IRQOVER | [31:30] | interrupt override |
+
+All **[R]** (RP1 datasheet, Table 8). Override values: 0 from the function, 1 inverted, 2 low or disabled, 3 high or enabled **[R]** (Table 8). STATUS event bits use the same numbers as IRQMASK (20 to 27); edge events stay until IRQRESET, level events follow the pin **[R]** (RP1 datasheet, Table 7 and section 3.1.2).
+
+FUNCSEL 6 is `PROC_RIO`, which belongs to RP1's own processors; it is not used here **[R]** (RP1 datasheet, Table 4).
+
+Setting a function: the pad resets with OD = 1 and IE = 0 (Table 21), so set IE and clear OD in the pad, then in CTRL OUTOVER = 0, OEOVER = 0, FUNCSEL = n **[R]** (RP1 datasheet, Tables 8 and 21). Driving a plain GPIO is FUNCSEL = 5, then OE set, then OUT set or cleared.
+
+## RIO data block
+
+Base is the RIO address of the bank. The datasheet names four registers, `RIO_OUT`, `RIO_OE`, `RIO_NOSYNC_IN` (input sampled directly) and `RIO_SYNC_IN` (input through a two-stage synchroniser to `clk_sys`), one bit per pin, with SET, CLEAR and XOR aliases **[R]** (RP1 datasheet, section 3.3). It gives no offsets.
+
+| Offset | Register |
+| --- | --- |
+| `0x00` | OUT **[U]** |
+| `0x04` | OE **[U]** |
+| `0x08` | NOSYNC_IN **[U]** |
+| `0x0c` | SYNC_IN **[U]** |
+
+The offsets assume the order of section 3.3 at 4-byte steps. Check on the board: with a header pin jumpered to another, set the first as output through `0x04` and `0x00`, and read `0x08` and `0x0c` of the second.
+
+Atomic aliases of each register: `+0x1000` XOR, `+0x2000` SET, `+0x3000` CLR; writing direction and value through SET and CLR needs no lock **[R]** (RP1 datasheet, sections 2.4 and 3.3).
+
+## Pads
+
+Per bank: `0x00` VOLTAGE_SELECT (1 = 1.8 V thresholds), pin j at `0x04 + 4*j` **[R]** (RP1 datasheet, Tables 19 to 21).
+
+| Bits | Field |
+| --- | --- |
+| 0 | SLEWFAST (1 = fast) |
+| 1 | SCHMITT |
+| 2 | PDE, pull down |
+| 3 | PUE, pull up |
+| [5:4] | DRIVE: 0 = 2 mA, 1 = 4 mA, 2 = 8 mA, 3 = 12 mA |
+| 6 | IE, input enable |
+| 7 | OD, output disable (wins over the function's output enable) |
+
+**[R]** (RP1 datasheet, Table 21). Reset: OD 1, IE 0, DRIVE 1, SCHMITT 1, SLEWFAST 0, pulls vary per pin **[R]**. Check against the fan: GPIO45 is entry 11 of bank 2, so CTRL is base + `0xd805c` and the pad base + `0xf8030`, function 0 (PWM1) **[M]** (fan module).
+
+Each register access crosses PCIe, about 1 us; with ASPM a first access after idle adds about 2 us (L0s) or 5 us (L1) **[R]** (RP1 datasheet, section 3.3.1). It matters only for the timing of bit-banged protocols.
+
+## 40-pin header
+
+Bank 0 is exactly GPIO0 to 27 **[R]** (RP1 datasheet, section 3.1). Header pin numbers **[R]** (Pi documentation, "40-pin GPIO header"): pins 1 and 17 are 3.3 V, 2 and 4 are 5 V, 6, 9, 14, 20, 25, 30, 34, 39 are ground; GPIO0 and 1 are labelled ID_SD and ID_SC.
+
+| Pin | GPIO | Pin | GPIO | Pin | GPIO | Pin | GPIO |
+| --- | --- | --- | --- | --- | --- | --- | --- |
+| 3 | 2 | 5 | 3 | 7 | 4 | 8 | 14 |
+| 10 | 15 | 11 | 17 | 12 | 18 | 13 | 27 |
+| 15 | 22 | 16 | 23 | 18 | 24 | 19 | 10 |
+| 21 | 9 | 22 | 25 | 23 | 11 | 24 | 8 |
+| 26 | 7 | 27 | 0 | 28 | 1 | 29 | 5 |
+| 31 | 6 | 32 | 12 | 33 | 13 | 35 | 19 |
+| 36 | 16 | 37 | 26 | 38 | 20 | 40 | 21 |
+
+## Alternate functions on the header pins
+
+FUNCSEL value in brackets; GPIO numbers **[R]** (RP1 datasheet, Table 4).
+
+| Function | Pins |
+| --- | --- |
+| I2C0 SDA/SCL | 0/1 (alt3), 8/9 (alt3) |
+| I2C1 | 2/3, 10/11 (alt3) |
+| I2C2 | 4/5, 12/13 (alt3) |
+| I2C3 | 6/7, 14/15, 22/23 (alt3) |
+| SPI0 | 7 CS1, 8 CS0, 9 SIO1, 10 SIO0, 11 SCLK (alt0); 0/1 SIO3/SIO2, 2/3 CS3/CS2 (alt0) |
+| SPI1 | 16 CS2, 17 CS1, 18 CS0, 19 SIO1, 20 SIO0, 21 SCLK (alt0); 27 CS1 (alt8) |
+| SPI2 | 0 CS0, 1 SIO1, 2 SIO0, 3 SCLK (alt8); 24 CS1 (alt8) |
+| SPI3 | 4 CS0, 5 SIO1, 6 SIO0, 7 SCLK (alt8); 25 CS1 (alt8) |
+| SPI4 (slave) | 8 CS0, 9 SIO0, 10 SIO1, 11 SCLK (alt8) |
+| SPI5 | 12 CS0, 13 SIO1, 14 SIO0, 15 SCLK (alt8); 26 CS1 (alt8) |
+| UART0 | 14 TX, 15 RX, 16 CTS, 17 RTS; 4 RI, 5 DTR, 6 DCD, 7 DSR; 2/3 IR_RX/IR_TX (alt4) |
+| UART1 | 0 TX, 1 RX, 2 CTS, 3 RTS (alt2) |
+| UART2 | 4 TX, 5 RX, 6 CTS, 7 RTS (alt2) |
+| UART3 | 8 TX, 9 RX, 10 CTS, 11 RTS (alt2) |
+| UART4 | 12 TX, 13 RX, 14 CTS, 15 RTS (alt2) |
+| PWM0 | channels 0 to 3 on 12 to 15 (alt0); channels 2, 3 also on 18, 19 (alt3) |
+| GPCLK | GPCLK0 on 4 (alt0), 20 (alt3); GPCLK1 on 5 (alt0), 21 (alt3), 18 (alt8); GPCLK2 on 6 (alt0) |
+| I2S0 / I2S1 | 18 to 27 (alt2 / alt4) |
+| plain GPIO (SYS_RIO) | alt5, every pin |
+
+The header labels GPIO10 MOSI, GPIO9 MISO, GPIO14 TXD, GPIO15 RXD **[R]** (Pi documentation, "40-pin GPIO header"), so the standard header SPI is SPI0 with SIO0 as MOSI and SIO1 as MISO, chip selects on GPIO8 and 7, and the standard serial port is UART0 on GPIO14 and 15. For master SPI instances the SSI's TXD and RXD lines go to `sio[3:0]` **[R]** (RP1 datasheet, section 3.6.1.1).
+
+## Other RP1 pins used on the board
+
+The datasheet calls banks 1 and 2 internal and names none of their pins. The schematic and the board's pin assignments were not read.
+
+| GPIO | Use | Status and check |
+| --- | --- | --- |
+| 45 (bank 2, entry 11) | fan PWM, PWM1 channel 3, function 0 | **[M]** (fan module) |
+| 32 (bank 1, entry 4) | Ethernet PHY reset, active low | **[U]**; read bank 1 CTRL entry 4 (FUNCSEL 5 expected) and RIO OE and OUT bit 4 (both 1 expected) while the link is up |
+| 44 (bank 2, entry 10) | power LED "PWR" | **[U]**; read bank 2 CTRL entry 10 and RIO OE and OUT bit 10 with the LED on |
+| fan tach | the fan connector has a tach line (Pi documentation) | which pin, and whether PWM1 + `0x3c` holds a speed, is **[U]**; the datasheet lists `0x3c` as `CHAN2_PHASE` (Table 25). Check: read PWM1 + `0x3c` at two fan speeds |
+
+Which pin drives the activity LED "ACT", and whether it is an RP1 pin at all, is in no allowed source read **[U]**; check: look for a bank 1 or 2 RIO output that follows disk activity.
+
+## Open items
+
+| Item | Check |
+| --- | --- |
+| RIO offsets of OUT, OE, NOSYNC_IN, SYNC_IN | jumpered pin, see above |
+| Pin count and numbering of banks 1 and 2 | read every CTRL entry of both banks |
+| Pins 32 and 44 as PHY reset and power LED | the reads in the table above |
+| Fan tach path | read PWM1 + `0x3c` at two fan speeds |
