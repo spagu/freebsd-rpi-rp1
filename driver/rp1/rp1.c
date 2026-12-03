@@ -10,18 +10,21 @@
  * The firmware describes RP1 as the ACPI container \_SB_.RP1B, which
  * acpi_syscontainer already holds, so rp1 attaches below it: identify
  * adds one rp1 device under that container.  attach maps the system
- * information block, checks the chip, publishes what it read
- * and creates one child per function module (rp1_child.c).  The sysctls
- * are in rp1_sysctl.c.  This module only reads RP1 registers.
- * docs/bus-design.md has the design.
+ * information block, checks the chip, takes the clock block
+ * (rp1_clk.c) and the shared interrupt line (rp1_intr.c), publishes
+ * what it read (rp1_sysctl.c) and creates one child per function block
+ * (rp1_child.c).  docs/bus-design.md has the design.
  */
 
 #include <sys/param.h>
 #include <sys/systm.h>
 #include <sys/bus.h>
 #include <sys/kernel.h>
+#include <sys/lock.h>
 #include <sys/module.h>
+#include <sys/mutex.h>
 #include <sys/rman.h>
+#include <sys/sx.h>
 #include <sys/sysctl.h>
 
 #include <machine/bus.h>
@@ -81,7 +84,7 @@ rp1ReadBase(device_t dev, uint64_t *base)
 	return (0);
 }
 
-static struct resource *
+struct resource *
 rp1Map(struct rp1Softc *sc, int rid, uint32_t off, uint32_t size)
 {
 	rman_res_t start = sc->base + off;
@@ -123,6 +126,12 @@ rp1Attach(device_t dev)
 		goto fail;
 	}
 
+	error = rp1ClkAttach(sc);
+	if (error != 0)
+		goto fail;
+	error = rp1IntrAttach(sc);
+	if (error != 0)
+		goto fail;
 	rp1SysctlAttach(sc);
 
 	error = rp1ChildrenAdd(sc);
@@ -140,8 +149,9 @@ fail:
 
 /*
  * Mirror of rp1Attach(), safe after an attach that stopped half way.
- * The sysctls go first, before the block their values came from is
- * unmapped; newbus would remove them only after this returns.
+ * Children go first, with their interrupt handlers and clock users;
+ * then the sysctls, before the blocks their values come from are
+ * unmapped (newbus would remove them only after this returns).
  */
 static int
 rp1Detach(device_t dev)
@@ -153,11 +163,26 @@ rp1Detach(device_t dev)
 	if (error != 0)
 		return (error);
 	sysctl_ctx_free(&sc->sysctlCtx);
+	rp1IntrDetach(sc);
+	rp1ClkDetach(sc);
 	if (sc->sysRes != NULL) {
 		bus_release_resource(dev, sc->sysRes);
 		sc->sysRes = NULL;
 	}
 	return (0);
+}
+
+static driver_t rp1Driver;
+
+struct rp1Softc *
+rp1ChildSoftc(device_t child)
+{
+	device_t bus;
+
+	if (child == NULL || (bus = device_get_parent(child)) == NULL ||
+	    device_get_driver(bus) != &rp1Driver || !device_is_attached(bus))
+		return (NULL);
+	return (device_get_softc(bus));
 }
 
 static device_method_t rp1Methods[] = {
@@ -168,16 +193,21 @@ static device_method_t rp1Methods[] = {
 
 	DEVMETHOD(bus_print_child,	rp1PrintChild),
 	DEVMETHOD(bus_child_deleted,	rp1ChildDeleted),
+	DEVMETHOD(bus_read_ivar,	rp1ReadIvar),
 	DEVMETHOD(bus_get_resource_list, rp1GetResourceList),
 	DEVMETHOD(bus_get_resource,	bus_generic_rl_get_resource),
 	DEVMETHOD(bus_set_resource,	bus_generic_rl_set_resource),
 	DEVMETHOD(bus_delete_resource,	bus_generic_rl_delete_resource),
-	DEVMETHOD(bus_alloc_resource,	bus_generic_rl_alloc_resource),
-	DEVMETHOD(bus_release_resource,	bus_generic_rl_release_resource),
-	DEVMETHOD(bus_activate_resource, bus_generic_activate_resource),
-	DEVMETHOD(bus_deactivate_resource, bus_generic_deactivate_resource),
+	DEVMETHOD(bus_alloc_resource,	rp1AllocResource),
+	DEVMETHOD(bus_release_resource,	rp1ReleaseResource),
+	DEVMETHOD(bus_activate_resource, rp1ActivateResource),
+	DEVMETHOD(bus_deactivate_resource, rp1DeactivateResource),
 	DEVMETHOD(bus_setup_intr,	rp1SetupIntr),
 	DEVMETHOD(bus_teardown_intr,	rp1TeardownIntr),
+	DEVMETHOD(bus_describe_intr,	rp1DescribeIntr),
+	DEVMETHOD(bus_bind_intr,	rp1BindIntr),
+	DEVMETHOD(bus_suspend_intr,	rp1IntrUnsupported),
+	DEVMETHOD(bus_resume_intr,	rp1IntrUnsupported),
 
 	DEVMETHOD_END
 };

@@ -8,7 +8,8 @@
 #
 # Without arguments it checks every driver/*/*.c, the *_logic.c files
 # included: the host tests build them without _KERNEL, the module with
-# it.  The FreeBSD tree comes from
+# it.  INTRNG is defined as in every arm64 kernel (sys/arm64/conf/DEFAULTS)
+# and in driver/rp1/Makefile.  The FreeBSD tree comes from
 # FBSD_SRC (a checkout holding at least sys/sys, sys/kern, sys/arm64,
 # sys/dev, sys/tools, sys/contrib/ck and sys/contrib/dev/acpica).  clang
 # runs on the host if it is there, otherwise in a Docker image built on
@@ -48,7 +49,7 @@ ln -s "$sys/arm/include" "$gen/arm"
 
 flags="-target aarch64-unknown-freebsd15.1 -fsyntax-only -std=gnu17
     -nostdinc -ffreestanding -fno-common -mgeneral-regs-only -ffixed-x18
-    -D_KERNEL -DKLD_MODULE -DHAVE_KERNEL_OPTION_HEADERS
+    -D_KERNEL -DKLD_MODULE -DHAVE_KERNEL_OPTION_HEADERS -DINTRNG
     -include $gen/opt_global.h -I$gen -I$sys -I$sys/contrib/ck/include
     -Idriver/include
     -Wall -Wstrict-prototypes -Wmissing-prototypes -Wpointer-arith

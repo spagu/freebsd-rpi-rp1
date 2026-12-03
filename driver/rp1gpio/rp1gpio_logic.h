@@ -74,6 +74,27 @@ uint32_t	rp1gpioPadForFlags(uint32_t pad, uint32_t flags);
 /* The GPIO_PIN_* flags that pin control, pad and RIO OE bit stand for. */
 uint32_t	rp1gpioFlagsDecode(uint32_t ctrl, uint32_t pad, bool oe);
 
+/*
+ * Edge detection of a bank 0 pin, as the sysctl dev.gpio.N.pin.J.edge
+ * takes it: none, rising (IRQMASK_EDGE_HIGH), falling (_EDGE_LOW), both.
+ */
+#define	RP1GPIO_EDGE_NONE	0
+#define	RP1GPIO_EDGE_RISING	1
+#define	RP1GPIO_EDGE_FALLING	2
+#define	RP1GPIO_EDGE_BOTH	3
+
+/* True when pin may count edges in that mode (bank 0 only). */
+bool		rp1gpioEdgeValid(uint32_t pin, int mode);
+
+/* A pin control register with its interrupt mask set to mode. */
+uint32_t	rp1gpioCtrlForEdge(uint32_t ctrl, int mode);
+
+/* The mode a pin control register's interrupt mask stands for. */
+int		rp1gpioEdgeDecode(uint32_t ctrl);
+
+/* The pins of PCIE_INTS to handle: pending, enabled by us, bank 0. */
+uint32_t	rp1gpioIntPending(uint32_t ints, uint32_t enabled);
+
 /* "GPIO<n>", the name gpioctl(8) shows. */
 void		rp1gpioPinName(uint32_t pin, char *name, size_t len);
 

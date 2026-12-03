@@ -7,10 +7,12 @@
 /*
  * rp1gpio: the GPIO pins of the RP1 chip as a gpio(4) controller, child
  * of the rp1 bus.  Pin numbers are RP1 GPIO numbers 0-53; only bank 0
- * (GPIO 0-27, the 40-pin header) can be changed.  No interrupts yet.
+ * (GPIO 0-27, the 40-pin header) can be changed, and only bank 0 pins
+ * count edges.
  *
  * This file holds newbus and the module; the gpio methods are in
- * rp1gpio_pin.c, the register arithmetic in rp1gpio_logic.c.
+ * rp1gpio_pin.c, edge counting in rp1gpio_intr.c, the register
+ * arithmetic in rp1gpio_logic.c.
  */
 
 #include <sys/param.h>
@@ -21,6 +23,7 @@
 #include <sys/module.h>
 #include <sys/mutex.h>
 #include <sys/rman.h>
+#include <sys/sysctl.h>
 
 #include <machine/bus.h>
 #include <machine/resource.h>
@@ -82,6 +85,8 @@ rp1gpioAttach(device_t dev)
 		}
 	}
 
+	rp1gpioIntrAttach(sc);
+
 	sc->busdev = gpiobus_add_bus(dev);
 	if (sc->busdev == NULL) {
 		device_printf(dev, "cannot add gpiobus\n");
@@ -110,6 +115,8 @@ rp1gpioDetach(device_t dev)
 			return (error);
 		sc->busdev = NULL;
 	}
+	if (mtx_initialized(&sc->mtx))
+		rp1gpioIntrDetach(sc);
 	bus_release_resources(dev, rp1gpioSpec, sc->res);
 	if (mtx_initialized(&sc->mtx))
 		mtx_destroy(&sc->mtx);

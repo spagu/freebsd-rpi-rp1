@@ -121,6 +121,46 @@ rp1gpioFlagsDecode(uint32_t ctrl, uint32_t pad, bool oe)
 	return (flags);
 }
 
+bool
+rp1gpioEdgeValid(uint32_t pin, int mode)
+{
+
+	return (pin < RP1GPIO_WRITABLE_PINS && mode >= RP1GPIO_EDGE_NONE &&
+	    mode <= RP1GPIO_EDGE_BOTH);
+}
+
+uint32_t
+rp1gpioCtrlForEdge(uint32_t ctrl, int mode)
+{
+
+	/* Level and filtered sources off: only the plain edge latches. */
+	ctrl &= ~(RP1GPIO_CTRL_IRQMASK | RP1GPIO_CTRL_IRQRESET);
+	if (mode == RP1GPIO_EDGE_RISING || mode == RP1GPIO_EDGE_BOTH)
+		ctrl |= RP1GPIO_CTRL_EDGE_HIGH;
+	if (mode == RP1GPIO_EDGE_FALLING || mode == RP1GPIO_EDGE_BOTH)
+		ctrl |= RP1GPIO_CTRL_EDGE_LOW;
+	return (ctrl);
+}
+
+int
+rp1gpioEdgeDecode(uint32_t ctrl)
+{
+	int mode = RP1GPIO_EDGE_NONE;
+
+	if ((ctrl & RP1GPIO_CTRL_EDGE_HIGH) != 0)
+		mode |= RP1GPIO_EDGE_RISING;
+	if ((ctrl & RP1GPIO_CTRL_EDGE_LOW) != 0)
+		mode |= RP1GPIO_EDGE_FALLING;
+	return (mode);
+}
+
+uint32_t
+rp1gpioIntPending(uint32_t ints, uint32_t enabled)
+{
+
+	return (ints & enabled & ((1u << RP1GPIO_WRITABLE_PINS) - 1));
+}
+
 void
 rp1gpioPinName(uint32_t pin, char *name, size_t len)
 {

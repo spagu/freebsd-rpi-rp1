@@ -14,7 +14,7 @@ RP1 has 28 user GPIOs, GPIO0 to 27, in bank 0 (`IO_BANK0`), which implement the 
 
 Bank 2 pin control and pads are **[M]** (fan module, entry 11 of bank 2). The datasheet documents bank 0 only. The pin count of banks 1 and 2, and the numbering that makes them GPIO28 to 33 and GPIO34 to 53 (54 pins in all), is **[U]**; the fan module's name GPIO45 for entry 11 of bank 2 fits it. Check, read only: read the CTRL word of every entry of banks 1 and 2; an implemented pin resets to FUNCSEL `0x1f` or holds a function, an entry past the end of the bank is expected to read 0.
 
-`PCIE_INTE` at `+0x11c` and `PCIE_INTS` at `+0x124` of the pin control block are per-pin bit masks, bit j for pin j **[R]** (RP1 datasheet, Table 6, Tables 16 and 18). One interrupt vector per bank: 0, 1, 2 ([interrupts.md](interrupts.md)).
+`PCIE_INTE` at `+0x11c` and `PCIE_INTS` at `+0x124` of the pin control block are per-pin bit masks, bit j for pin j **[R]** (RP1 datasheet, Table 6, Tables 16 and 18). One interrupt vector per bank: 0, 1, 2 ([interrupts.md](interrupts.md)); `rp1gpio` uses vector 0 only (below, "Interrupts and edge counting").
 
 ## Pin control, per pin
 
@@ -36,6 +36,32 @@ All **[R]** (RP1 datasheet, Table 8). Override values: 0 from the function, 1 in
 FUNCSEL 6 is `PROC_RIO`, which belongs to RP1's own processors; it is not used here **[R]** (RP1 datasheet, Table 4).
 
 Setting a function: the pad resets with OD = 1 and IE = 0 (Table 21), so set IE and clear OD in the pad, then in CTRL OUTOVER = 0, OEOVER = 0, FUNCSEL = n **[R]** (RP1 datasheet, Tables 8 and 21). Driving a plain GPIO is FUNCSEL = 5, then OE set, then OUT set or cleared.
+
+## Interrupts and edge counting
+
+Registers of `IO_BANK0` **[R]** (RP1 datasheet, section 3.1.2, Table 6):
+
+| Register | Offset | Meaning |
+| --- | --- | --- |
+| `INTR` | `0x100` | raw interrupts, bit j for GPIOj (Table 9) |
+| `PROC0_INTE/F/S`, `PROC1_INTE/F/S` | `0x104` to `0x118` | for RP1's own cores; not used |
+| `PCIE_INTE` | `0x11c` | enable into the PCIe destination, bit j for GPIOj (Table 16) |
+| `PCIE_INTF` | `0x120` | force (Table 17); not used |
+| `PCIE_INTS` | `0x124` | status after mask and force (Table 18); bits 28 to 31 reserved |
+
+Per pin, CTRL IRQMASK chooses the sources (edge low bit 20, edge high bit 21, levels and filtered variants above), edge events latch in STATUS until CTRL IRQRESET (bit 28) is written, and level events follow the pin **[R]** (Tables 7 and 8, section 3.1.2). All sources are ORed into the PCIe destination, which raises RP1 vector 0 ([interrupts.md](interrupts.md)) **[R]**. `IO_BANK0` has atomic aliases (Table 2), so IRQRESET and the `PCIE_INTE` bits are written through the SET and CLR aliases without a lock.
+
+What `rp1gpio` does (`driver/rp1gpio/rp1gpio_intr.c`; not run on the board):
+
+- At attach it clears every bank 0 bit of `PCIE_INTE`, allocates `SYS_RES_IRQ` rid 0 (vector 0) from `rp1` and sets up one filter. Without the vector, for example because `rp1` has no `PINT`, the pins work as before and only edge counting is refused (`ENXIO`).
+- `sysctl dev.gpio.N.pin.J.edge=M` for a bank 0 pin J (0 to 27): M = 0 none, 1 rising (IRQMASK edge high), 2 falling (edge low), 3 both. The pin's `PCIE_INTE` bit is cleared, IRQMASK set to the plain edge bits only (level and filtered sources off), the latch reset, and the `PCIE_INTE` bit set again for M > 0; under the driver's mutex, as other CTRL writes. Pins 28 to 53 get no such sysctl, so banks 1 and 2 and the fan pin are never touched.
+- The filter reads `PCIE_INTS`, keeps the pins it enabled, writes IRQRESET for each through the CTRL SET alias and adds one to `dev.gpio.N.pin.J.edges`. Edges that arrive between the read and the reset of the same pin are counted once.
+- The pin has to be an input with its pad's input enabled for the edge detector to see it; `gpioctl -c J IN` does that (see "Pads").
+- Detach: the sysctls go first, then every enabled pin is set back to 0, then the handler and the vector go.
+
+Not through `gpio(4)` interrupt flags: `gpioc` and `gpio_alloc_intr_resource` map pin interrupts through an INTRNG interrupt controller (`sys/dev/gpio/gpiobus.c:95-115`) **[R]**, and `rp1gpio` cannot be one, because `intr_pic_deregister()` panics in 15.1 ([bus-design.md](bus-design.md)).
+
+Board check, phase 4: jumper GPIO17 (pin 11) to GPIO27 (pin 13); `gpioctl -c 27 IN`, `gpioctl -c 17 OUT`; `sysctl dev.gpio.N.pin.27.edge=1` (N the unit of the `gpio` child of `rp1`); toggle 17 one hundred times; expect `dev.gpio.N.pin.27.edges` 100 and `dev.rp1.0.intr.0.count` at least 1; `sysctl dev.gpio.N.pin.27.edge=0`.
 
 ## RIO data block
 
@@ -133,3 +159,4 @@ Which pin drives the activity LED "ACT", and whether it is an RP1 pin at all, is
 | Pin count and numbering of banks 1 and 2 | read every CTRL entry of both banks |
 | Pins 32 and 44 as PHY reset and power LED | the reads in the table above |
 | Fan tach path | read PWM1 + `0x3c` at two fan speeds |
+| Edge counting on bank 0 | the jumper check in "Interrupts and edge counting" |

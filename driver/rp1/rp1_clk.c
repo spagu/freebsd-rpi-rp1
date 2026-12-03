@@ -1,0 +1,162 @@
+/*-
+ * SPDX-License-Identifier: BSD-2-Clause
+ *
+ * Copyright (c) 2026 spagu
+ */
+
+/*
+ * Clocks of the rp1 bus: the clocks_main block, the map from contract
+ * clock id to generator, and the functions children call (rp1_bus.h).
+ * rp1 reads every generator and writes only the enable bit, through
+ * the block's SET and CLR aliases, of generators a child asks for; it
+ * never writes clk_pwm1 (rp1fan's) or clk_sys.  The rate arithmetic is
+ * in rp1_clk_logic.c, the sysctls in rp1_sysctl.c.  docs/clocks.md.
+ *
+ * Why plain exported functions rather than a kobj interface: see
+ * docs/bus-design.md, "Clocks and resets".
+ */
+
+#include <sys/param.h>
+#include <sys/systm.h>
+#include <sys/bus.h>
+#include <sys/kernel.h>
+#include <sys/lock.h>
+#include <sys/mutex.h>
+#include <sys/rman.h>
+#include <sys/sx.h>
+#include <sys/sysctl.h>
+
+#include <machine/bus.h>
+
+#include "rp1_bus.h"
+#include "rp1_clk_logic.h"
+#include "rp1_reg.h"
+#include "rp1_var.h"
+
+/* Tunables that map a clock id to a generator; clk_pwm1 is fixed [M]. */
+static const char *const rp1ClkTunable[RP1_CLK_COUNT] = {
+	[RP1_CLK_SYS] =		"hw.rp1.clock.sys",
+	[RP1_CLK_UART] =	"hw.rp1.clock.uart",
+	[RP1_CLK_PWM0] =	"hw.rp1.clock.pwm0",
+};
+
+int
+rp1ClkAttach(struct rp1Softc *sc)
+{
+	int gen, i;
+
+	mtx_init(&sc->clkMtx, "rp1clk", NULL, MTX_DEF);
+	rp1ClkMapDefault(sc->clkMap);
+	for (i = 0; i < RP1_CLK_COUNT; i++) {
+		if (rp1ClkTunable[i] == NULL)
+			continue;
+		gen = RP1_CLK_GEN_NONE;
+		TUNABLE_INT_FETCH(rp1ClkTunable[i], &gen);
+		sc->clkMap[i] = rp1ClkMapValue(gen);
+	}
+	sc->clkRes = rp1Map(sc, RP1_RID_CLOCKS, RP1_CLOCKS_OFF,
+	    RP1_SLOT_SIZE);
+	if (sc->clkRes == NULL) {
+		device_printf(sc->dev, "cannot map the clock block\n");
+		return (ENXIO);
+	}
+	return (0);
+}
+
+/*
+ * Mirror of rp1ClkAttach().  Children are gone by now; a generator a
+ * child left running that rp1 had started is stopped.
+ */
+void
+rp1ClkDetach(struct rp1Softc *sc)
+{
+	int gen;
+
+	if (sc->clkRes != NULL) {
+		for (gen = 0; gen < RP1_CLK_GEN_COUNT; gen++) {
+			if (sc->clkUse[gen].refs != 0 && sc->clkUse[gen].ours)
+				bus_write_4(sc->clkRes, RP1_ALIAS_CLR +
+				    RP1_CLK_GEN_CTRL(gen), RP1_CLK_CTRL_ENABLE);
+			sc->clkUse[gen].refs = 0;
+			sc->clkUse[gen].ours = false;
+		}
+		bus_release_resource(sc->dev, sc->clkRes);
+		sc->clkRes = NULL;
+	}
+	if (mtx_initialized(&sc->clkMtx))
+		mtx_destroy(&sc->clkMtx);
+}
+
+/* The rp1 of a child and the generator of a clock id; 0 or an errno. */
+static int
+rp1ClkLookup(device_t child, u_int clock, struct rp1Softc **scp, int *gen)
+{
+	struct rp1Softc *sc;
+
+	sc = rp1ChildSoftc(child);
+	if (sc == NULL || sc->clkRes == NULL)
+		return (EINVAL);
+	*scp = sc;
+	return (rp1ClkGenerator(sc->clkMap, clock, gen));
+}
+
+int
+rp1ClockRate(device_t child, u_int clock, uint64_t *hz)
+{
+	struct rp1Softc *sc;
+	uint64_t rate;
+	int error, gen;
+
+	error = rp1ClkLookup(child, clock, &sc, &gen);
+	if (error != 0)
+		return (error);
+	rate = rp1ClkRateHz(bus_read_4(sc->clkRes, RP1_CLK_GEN_CTRL(gen)),
+	    bus_read_4(sc->clkRes, RP1_CLK_GEN_DIV_INT(gen)),
+	    bus_read_4(sc->clkRes, RP1_CLK_GEN_DIV_FRAC(gen)));
+	if (rate == 0)
+		return (ENXIO);
+	*hz = rate;
+	return (0);
+}
+
+int
+rp1ClockEnable(device_t child, u_int clock)
+{
+	struct rp1Softc *sc;
+	uint32_t ctrl;
+	int error, gen;
+
+	error = rp1ClkLookup(child, clock, &sc, &gen);
+	if (error == 0)
+		error = rp1ClkSwitchable(sc->clkMap, gen);
+	if (error != 0)
+		return (error);
+	mtx_lock(&sc->clkMtx);
+	ctrl = bus_read_4(sc->clkRes, RP1_CLK_GEN_CTRL(gen));
+	if (rp1ClkEnableStep(&sc->clkUse[gen], rp1ClkEnabled(ctrl)))
+		bus_write_4(sc->clkRes, RP1_ALIAS_SET + RP1_CLK_GEN_CTRL(gen),
+		    RP1_CLK_CTRL_ENABLE);
+	mtx_unlock(&sc->clkMtx);
+	return (0);
+}
+
+int
+rp1ClockDisable(device_t child, u_int clock)
+{
+	struct rp1Softc *sc;
+	bool clear;
+	int error, gen;
+
+	error = rp1ClkLookup(child, clock, &sc, &gen);
+	if (error == 0)
+		error = rp1ClkSwitchable(sc->clkMap, gen);
+	if (error != 0)
+		return (error);
+	mtx_lock(&sc->clkMtx);
+	error = rp1ClkDisableStep(&sc->clkUse[gen], &clear);
+	if (error == 0 && clear)
+		bus_write_4(sc->clkRes, RP1_ALIAS_CLR + RP1_CLK_GEN_CTRL(gen),
+		    RP1_CLK_CTRL_ENABLE);
+	mtx_unlock(&sc->clkMtx);
+	return (error);
+}

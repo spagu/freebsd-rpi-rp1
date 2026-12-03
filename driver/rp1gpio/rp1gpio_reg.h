@@ -43,6 +43,21 @@
 #define	RP1GPIO_CTRL_OUTOVER	0x00003000u	/* 0 = from function */
 #define	RP1GPIO_CTRL_OEOVER	0x0000c000u	/* 0 = from function */
 #define	RP1GPIO_FUNC_SYS_RIO	5u		/* a5: SYS_RIO, plain GPIO (DS table 4) */
+#define	RP1GPIO_CTRL_IRQMASK	0x0ff00000u	/* bits 20-27, DS table 8 */
+#define	RP1GPIO_CTRL_EDGE_LOW	0x00100000u	/* IRQMASK_EDGE_LOW, bit 20 */
+#define	RP1GPIO_CTRL_EDGE_HIGH	0x00200000u	/* IRQMASK_EDGE_HIGH, bit 21 */
+#define	RP1GPIO_CTRL_IRQRESET	0x10000000u	/* bit 28, clears the edge latch */
+
+/*
+ * Interrupt summary of io_bank0, one bit per pin of the bank (DS 3.1.2,
+ * table 6; bit j is GPIOj, tables 9 and 16-18).  The PCIe destination
+ * feeds RP1 vector 0 (IO_BANK0); proc0 and proc1 are RP1's own cores.
+ * Banks 1 and 2 are left alone.
+ */
+#define	RP1GPIO_INTR		0x100	/* raw, table 9 */
+#define	RP1GPIO_PCIE_INTE	0x11c	/* enable, table 16 */
+#define	RP1GPIO_PCIE_INTF	0x120	/* force, table 17 */
+#define	RP1GPIO_PCIE_INTS	0x124	/* after mask and force, table 18 */
 
 /*
  * RIO, one bit per pin of the bank (DS 3.3).  DS names OUT, OE,

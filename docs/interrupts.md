@@ -1,6 +1,6 @@
 # RP1 interrupts
 
-How RP1's interrupts reach the CPU on this board, and how `rp1` takes them over. Nothing here was measured on the board; the checks C1 to C3 below do that. Marks and source names as in [hardware.md](hardware.md). `Rp1.h` is `edk2:Silicon/RaspberryPi/RpiSiliconPkg/Include/Rp1.h`. The firmware is the one firmware v0.3 builds, so these are the files the board runs **[R]**.
+How RP1's interrupts reach the CPU on this board, and how `rp1` takes them over ("What rp1 does"). Nothing here was measured on the board; the checks C1 to C3 below do that. Marks and source names as in [hardware.md](hardware.md). `Rp1.h` is `edk2:Silicon/RaspberryPi/RpiSiliconPkg/Include/Rp1.h`. The firmware is the one firmware v0.3 builds, so these are the files the board runs **[R]**.
 
 ## Summary
 
@@ -76,6 +76,20 @@ FreeBSD side **[R]**:
 
 Filter: read INTSTATL and INTSTATH (if C2 confirms they work in INTx mode; otherwise call each enabled child's filter), dispatch, acknowledge level vectors, return `FILTER_STRAY` when nothing of its own is pending. Stop: clear ENABLE for every vector `rp1` set, then tear down. Never clear 31 and 36.
 
+## What rp1 does
+
+Route A as written in `driver/rp1/rp1_intr.c`, `rp1_intr_child.c`, `rp1_res.c` and `rp1_intr_logic.c`; nothing of it has run on the board.
+
+- **Line.** `attach` reads `PINT` from `\_SB_.RP1B`, maps it with `acpi_map_intr(dev, PINT, NULL)`, which takes the default level, active high, allocates it `RF_ACTIVE | RF_SHAREABLE` and installs one filter, `INTR_MPSAFE`, no ithread. `detach` tears it down, releases it and calls `intr_unmap_irq` on its own mapping, the way `gpiobus` releases a mapped interrupt (`sys/dev/gpio/gpiobus.c:890-905`) **[R]**. The xHCI controllers' mapping of the same GIC line is a separate entry and is not touched. Without `PINT` or without the PCIe block `rp1` attaches all the same and children get `ENXIO` from `bus_setup_intr`.
+- **Vectors as resources.** `rp1` has an `rman` for vectors 0 to 60. A child's `SYS_RES_IRQ` rid 0 is reserved from it; vectors 30 to 39 (USB) are refused at `bus_setup_intr` even if a table mistake handed one out.
+- **Handlers.** Each vector in use has an `intr_event` of its own (`intr_event_create`), created at its first `bus_setup_intr` and destroyed at `rp1`'s detach, after the filter on `PINT` is gone. The child's filter and ithread handler are added to it with `intr_event_add_handler`, so a child gets the ordinary semantics: a filter alone, an ithread alone, or a filter returning `FILTER_SCHEDULE_THREAD`. The stock code runs them (`intr_event_handle`, `sys/kern/kern_intr.c:1345-1460`) **[R]**, nested inside `rp1`'s filter as a cascaded interrupt controller's dispatch is. Why not a software interrupt or a task queue: the event already does the scheduling, the ithread priority and the draining at removal, and its hooks are where a level vector has to be masked and unmasked.
+- **Hooks.** Before a child's ithread runs, ENABLE of its vector is cleared through the CLR alias, because the source stays asserted until the ithread has served it; after the ithread, ENABLE is set again through the SET alias, unless teardown has switched the vector off meanwhile (checked under a spin lock). After a filter that handled the interrupt, and after the ithread, IACK is written if `hw.rp1.iack=1`.
+- **Enable.** MSIX_CFG(n) ENABLE is set through the SET alias (`+0x800`) after the first handler of the vector is in place, and cleared through the CLR alias (`+0xc00`) before the last one is removed. With `hw.rp1.iack=1` IACK_EN is set and cleared together with ENABLE. `rp1` keeps a mask of the vectors it enabled; 31 and 36 never enter it, so no write of `rp1` touches them.
+- **Dispatch.** The filter returns `FILTER_STRAY` at once when no vector is enabled, so the USB interrupts cost one memory read of a variable. Otherwise it reads INTSTATL and INTSTATH, keeps the bits of vectors it enabled, and calls each one's event; `FILTER_HANDLED` when one was pending, `FILTER_STRAY` otherwise, so the line's other handlers are judged on their own. With `hw.rp1.callall=1` it does not read INTSTAT and calls every enabled vector's event on each interrupt; the children's filters decide, and `rp1` returns `FILTER_STRAY`. That is the fallback if check C2 shows INTSTAT bit n is not vector n in INTx mode. It costs every child an extra filter call per USB interrupt, and an ithread-only child an ithread run.
+- **Counters.** `dev.rp1.0.intr.<n>.count` (dispatched), `.stray` (dispatched to an event without handlers), `.cfg` (MSIX_CFG(n), read live), `dev.rp1.0.intr.intstat` (INTSTATH:INTSTATL, read live), `dev.rp1.0.intr.enabled` (the mask), `iack` and `callall` (the tunables). `vmstat -i` does not show RP1 vectors: they are not INTRNG sources.
+
+Both tunables default to 0. Until C1 and C2 are done on the board, a child enabling its vector is an experiment: the first board run enables one GPIO pin's edge (vector 0, [gpio.md](gpio.md)) and watches `dev.rp1.0.intr.0.count`, `dev.gpio.N.pin.J.edges` and `gic0,s229` in `vmstat -i`.
+
 ## Route B: MSI-X (rejected for phases 4 and 5)
 
 Needs, in order:
@@ -91,9 +105,9 @@ Blocker: a PCIe function with MSI-X enabled must not use INTx. That is the PCIe 
 | Check | Procedure |
 | --- | --- |
 | C1 | GPIO bank 0, n = 0, no pin interrupt enabled. Note the `gic0,s229` count in `vmstat -i`. Set MSIX_CFG(0) ENABLE, pulse TEST through the SET and CLR aliases; the count should rise. Clear ENABLE. |
-| C2 | Read MSIX_CFG(31) and (36) bit 3 and INTSTATL/H (`0x1f00108108`, `0x1f0010810c`) with USB busy and idle. |
+| C2 | Read MSIX_CFG(31) and (36) bit 3 and INTSTATL/H with USB busy and idle: `sysctl dev.rp1.0.intr.31.cfg dev.rp1.0.intr.36.cfg dev.rp1.0.intr.intstat`. Then with one GPIO edge enabled ([gpio.md](gpio.md)): bit 0 of `intstat` should follow the pin. If it does not, set `hw.rp1.callall=1`. Whether level vectors need `hw.rp1.iack=1` in INTx mode: count edges with and without it. |
 | C3 | Read RC_BAR4 to 10 (`0x10001240d4` up). Only for route B. |
-| rows | Read `0x1f00108008 + 4n` for n = 0 to 60; expect bit 0 set for 31 and 36 only. `vmstat -i` should show `gic0,s229: xhci0 xhci1`; `acpidump -dt` shows `PINT` 261. |
+| rows | Read MSIX_CFG(n) for n = 0 to 60 (`sysctl dev.rp1.0.intr | grep cfg`) before any child module is loaded; expect bit 0 set for 31 and 36 only. `vmstat -i` should show `gic0,s229: xhci0 xhci1`; `acpidump -dt` shows `PINT` 261. |
 
 ## Risks
 

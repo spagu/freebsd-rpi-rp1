@@ -2,7 +2,7 @@
 # in /usr/src or SYSDIR pointing at them).  Needs the rp1 bus module.
 
 KMOD=	rp1gpio
-SRCS=	rp1gpio.c rp1gpio_logic.c rp1gpio_pin.c
+SRCS=	rp1gpio.c rp1gpio_intr.c rp1gpio_logic.c rp1gpio_pin.c
 SRCS+=	device_if.h bus_if.h gpio_if.h gpiobus_if.h opt_platform.h
 
 CFLAGS+=	-I${.CURDIR}/../include

@@ -14,6 +14,8 @@
 #include "rp1gpio_logic.h"
 #include "rp1gpio_reg.h"
 
+int	testEdge(void);		/* test_rp1gpio_edge.c */
+
 /* Pad register after reset per the datasheet: OD=1, DRIVE=4 mA, SCHMITT. */
 #define	PAD_RESET	(RP1GPIO_PAD_OD | 0x10u | RP1GPIO_PAD_SCHMITT)
 
@@ -179,5 +181,6 @@ main(void)
 	testPad();
 	testDecode();
 	testName();
+	checkFailures += testEdge();
 	return (CHECK_DONE("test_rp1gpio_logic"));
 }

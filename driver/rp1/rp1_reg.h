@@ -30,6 +30,8 @@
  * slot (DS 2.4), so a child gets the whole slot.
  */
 #define	RP1_SLOT_SIZE		0x4000
+#define	RP1_ALIAS_SET		0x2000
+#define	RP1_ALIAS_CLR		0x3000
 
 /* The window ends with the slot of its last block, EXAC (Rp1.h). */
 #define	RP1_WINDOW_SIZE		0x410000
@@ -44,9 +46,59 @@
 #define	RP1_SYSINFO_CHIP_ID	0x00
 #define	RP1_CHIP_ID		0x20001927u	/* [M], hardware.md */
 
+/*
+ * clocks_main (DS Table 2, atomic aliases: Y).  The datasheet lists no
+ * clock register; the generator layout is [M] for clk_pwm1 by rp1fan
+ * and [U] for every other generator (docs/clocks.md).  Generator g has
+ * CTRL at 0x14 + 0x10 * g, DIV_INT at +4, DIV_FRAC at +8; clk_pwm1 is
+ * g = 7 (CTRL 0x84).  28 generators end at 0x1c4 [U].
+ */
+#define	RP1_CLOCKS_OFF		0x018000
+#define	RP1_CLK_GEN_FIRST	0x14
+#define	RP1_CLK_GEN_STRIDE	0x10
+#define	RP1_CLK_GEN_COUNT	28
+#define	RP1_CLK_GEN_CTRL(g)	(RP1_CLK_GEN_FIRST + RP1_CLK_GEN_STRIDE * (g))
+#define	RP1_CLK_GEN_DIV_INT(g)	(RP1_CLK_GEN_CTRL(g) + 4)
+#define	RP1_CLK_GEN_DIV_FRAC(g)	(RP1_CLK_GEN_CTRL(g) + 8)
+#define	RP1_CLK_GEN_PWM1	7	/* [M]; rp1fan owns it until phase 6 */
+#define	RP1_CLK_CTRL_ENABLE	0x00000800u	/* bit 11 [M] */
+#define	RP1_CLK_CTRL_AUXSRC	0x000003e0u	/* [9:5], a reading of 0x40 [U] */
+#define	RP1_CLK_CTRL_AUXSRC_SHIFT 5
+#define	RP1_CLK_AUXSRC_XOSC	2u		/* 0x40 [M] = crystal */
+#define	RP1_CLK_FRAC_SHIFT	16		/* fraction of 65536 in [31:16] [M] */
+#define	RP1_XOSC_HZ		50000000u	/* DS 2.5 */
+
 /* GPIO blocks, bank b at the first slot plus b slots (Rp1.h). */
 #define	RP1_IO_BANK0_OFF	0x0d0000
 #define	RP1_SYS_RIO0_OFF	0x0e0000
 #define	RP1_PADS_BANK0_OFF	0x0f0000
+
+/* Function blocks handed to children (DS Table 2; Rp1.h). */
+#define	RP1_UART0_OFF		0x030000	/* UART n at + n slots */
+#define	RP1_SPI8_OFF		0x04c000
+#define	RP1_SPI0_OFF		0x050000	/* SPI n < 8 at + n slots */
+#define	RP1_I2C0_OFF		0x070000	/* I2C n at + n slots */
+#define	RP1_PWM0_OFF		0x098000
+#define	RP1_PWM1_OFF		0x09c000	/* rp1fan's until phase 6 */
+#define	RP1_ETH_OFF		0x100000	/* MAC, then eth_cfg one slot up */
+
+/*
+ * PCIe endpoint configuration block with the vector registers
+ * (DS Table 2, section 6.2, Tables 86 and 89-91; Rp1.h:77,184-194).
+ * Its SET and CLR aliases are at +0x800 and +0xc00, not those of DS 2.4.
+ */
+#define	RP1_PCIE_OFF		0x108000
+#define	RP1_PCIE_SET		0x800
+#define	RP1_PCIE_CLR		0xc00
+#define	RP1_MSIX_CFG(n)		(0x008 + 4 * (n))
+#define	RP1_MSIX_CFG_ENABLE	0x1u
+#define	RP1_MSIX_CFG_TEST	0x2u
+#define	RP1_MSIX_CFG_IACK	0x4u	/* write 1, self clearing */
+#define	RP1_MSIX_CFG_IACK_EN	0x8u
+#define	RP1_INTSTATL		0x108	/* vectors 0-31 [U] bit n = vector n */
+#define	RP1_INTSTATH		0x10c	/* vectors 32-63 */
+
+/* ACPI name of the interrupt line all RP1 vectors share (Dsdt.asl). */
+#define	RP1_ACPI_PINT		"PINT"
 
 #endif /* _RP1_REG_H_ */

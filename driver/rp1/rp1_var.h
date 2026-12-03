@@ -6,12 +6,31 @@
 
 /*
  * State of the rp1 bus device and the functions its files share:
- * rp1.c (device methods), rp1_sysctl.c (sysctls) and rp1_child.c
- * (children and their resources).
+ * rp1.c (device methods), rp1_clk.c (clocks), rp1_intr.c (interrupt
+ * demultiplexer), rp1_child.c (children), rp1_res.c (their interrupt
+ * resources) and rp1_sysctl.c (sysctls).  Kernel only; needs
+ * <sys/param.h>, <sys/bus.h>, <sys/lock.h>, <sys/mutex.h>, <sys/sx.h>,
+ * <sys/rman.h> and <sys/sysctl.h> first.
  */
 
 #ifndef _RP1_VAR_H_
 #define	_RP1_VAR_H_
+
+#include "rp1_bus.h"
+#include "rp1_clk_logic.h"
+#include "rp1_reg.h"
+
+struct intr_event;
+
+/* One RP1 vector as rp1 dispatches it to a child. */
+struct rp1Vector {
+	struct rp1Softc	*sc;
+	u_int		vector;
+	struct intr_event *ie;		/* from first setup to detach */
+	u_int		handlers;	/* under intrLock */
+	uint64_t	count;		/* dispatched, atomic */
+	uint64_t	stray;		/* dispatched without a handler */
+};
 
 struct rp1Softc {
 	device_t	dev;
@@ -19,10 +38,53 @@ struct rp1Softc {
 	struct resource	*sysRes;	/* system information */
 	uint32_t	chipId;
 	struct sysctl_ctx_list sysctlCtx;	/* freed first in detach */
+
+	/* Clocks (rp1_clk.c). */
+	struct resource	*clkRes;	/* clocks_main */
+	struct mtx	clkMtx;		/* clkUse */
+	int		clkMap[RP1_CLK_COUNT];	/* clock id -> generator */
+	struct rp1ClkUse clkUse[RP1_CLK_GEN_COUNT];
+
+	/* Interrupts (rp1_intr.c, rp1_res.c). */
+	struct resource	*pcieRes;	/* vector registers */
+	struct rman	irqRman;	/* vectors 0..RP1_INT_COUNT - 1 */
+	bool		irqRmanReady;
+	bool		pintMapped;
+	u_int		pintIrq;	/* PINT as mapped by acpi_map_intr */
+	struct resource	*pintRes;
+	void		*pintCookie;
+	bool		intrLocks;	/* intrLock and intrSpin initialised */
+	struct sx	intrLock;	/* setup and teardown */
+	struct mtx	intrSpin;	/* intrEnabled and ENABLE writes */
+	uint64_t	intrEnabled;	/* vectors rp1 enabled */
+	bool		intrIack;	/* hw.rp1.iack */
+	bool		intrCallAll;	/* hw.rp1.callall */
+	struct rp1Vector vec[RP1_INT_COUNT];
 };
 
-/* Resource ids of the blocks rp1 maps for itself. */
+/* Memory resource ids of the blocks rp1 maps for itself. */
 #define	RP1_RID_SYSINFO		0
+#define	RP1_RID_CLOCKS		1
+#define	RP1_RID_PCIE		2
+
+/* Map `size` bytes at `off` of the window for rp1 itself (rp1.c). */
+struct resource *rp1Map(struct rp1Softc *sc, int rid, uint32_t off,
+	    uint32_t size);
+
+/* The softc of the rp1 a child hangs off, or NULL (rp1.c). */
+struct rp1Softc *rp1ChildSoftc(device_t child);
+
+/* Clocks (rp1_clk.c); detach is safe after any attach. */
+int	rp1ClkAttach(struct rp1Softc *sc);
+void	rp1ClkDetach(struct rp1Softc *sc);
+
+/* Interrupts (rp1_intr.c); detach is safe after any attach. */
+int	rp1IntrAttach(struct rp1Softc *sc);
+void	rp1IntrDetach(struct rp1Softc *sc);
+
+/* Vector v on or off in MSIX_CFG and in intrEnabled (rp1_intr_child.c). */
+void	rp1IntrVectorOn(struct rp1Softc *sc, u_int v);
+void	rp1IntrVectorOff(struct rp1Softc *sc, u_int v);
 
 /* Add every child with its resource list; 0 or an errno. */
 int	rp1ChildrenAdd(struct rp1Softc *sc);
@@ -34,10 +96,28 @@ void	rp1SysctlAttach(struct rp1Softc *sc);
 int	rp1PrintChild(device_t dev, device_t child);
 void	rp1ChildDeleted(device_t dev, device_t child);
 struct resource_list *rp1GetResourceList(device_t dev, device_t child);
+int	rp1ReadIvar(device_t dev, device_t child, int which,
+	    uintptr_t *result);
+
+/* Resource methods (rp1_res.c): interrupts from irqRman, the rest up. */
+struct resource *rp1AllocResource(device_t dev, device_t child, int type,
+	    int *rid, rman_res_t start, rman_res_t end, rman_res_t count,
+	    u_int flags);
+int	rp1ReleaseResource(device_t dev, device_t child, struct resource *r);
+int	rp1ActivateResource(device_t dev, device_t child, struct resource *r);
+int	rp1DeactivateResource(device_t dev, device_t child,
+	    struct resource *r);
+
+/* Interrupt methods (rp1_intr_child.c). */
 int	rp1SetupIntr(device_t dev, device_t child, struct resource *irq,
 	    int flags, driver_filter_t *filter, driver_intr_t *intr, void *arg,
 	    void **cookiep);
 int	rp1TeardownIntr(device_t dev, device_t child, struct resource *irq,
 	    void *cookie);
+int	rp1DescribeIntr(device_t dev, device_t child, struct resource *irq,
+	    void *cookie, const char *descr);
+int	rp1BindIntr(device_t dev, device_t child, struct resource *irq,
+	    int cpu);
+int	rp1IntrUnsupported(device_t dev, device_t child, struct resource *irq);
 
 #endif /* _RP1_VAR_H_ */
