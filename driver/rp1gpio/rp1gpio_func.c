@@ -21,6 +21,14 @@
  *
  * gpio(4): setflags with INPUT or OUTPUT selects SYS_RIO again
  * (rp1gpioCtrlForGpio), so gpioctl -c J IN undoes a mux set here.
+ *
+ * Calls from other modules can race with devctl detach rp1gpio, and the
+ * softc and its mutex are gone once detach returns.  The exported calls
+ * therefore find the softc on rp1gpioFuncList, never through the
+ * device_t alone, and keep rp1gpioFuncLock shared for the whole call.
+ * Detach takes the lock exclusive to take the softc off the list: that
+ * waits for the calls in flight, and no call finds the softc after it.
+ * The lock is a module global, so it outlives every softc.
  */
 
 #include <sys/param.h>
@@ -29,7 +37,9 @@
 #include <sys/kernel.h>
 #include <sys/lock.h>
 #include <sys/mutex.h>
+#include <sys/queue.h>
 #include <sys/rman.h>
+#include <sys/sx.h>
 #include <sys/sysctl.h>
 
 #include <machine/bus.h>
@@ -43,15 +53,50 @@
 #define	RP1GPIO_BANK0_CTRL(sc)	((sc)->res[RP1_GPIO_RID_CTRL])
 #define	RP1GPIO_BANK0_PADS(sc)	((sc)->res[RP1_GPIO_RID_PADS])
 
-/* The rp1gpio softc of dev, or NULL when dev is not an attached one. */
+/* Attached softcs open to other modules, under rp1gpioFuncLock. */
+static LIST_HEAD(, rp1gpioSoftc) rp1gpioFuncList =
+    LIST_HEAD_INITIALIZER(rp1gpioFuncList);
+static struct sx rp1gpioFuncLock;
+SX_SYSINIT(rp1gpioFunc, &rp1gpioFuncLock, "rp1gpio func");
+
+/*
+ * The listed softc of dev, or NULL when dev is not an attached rp1gpio.
+ * The caller holds rp1gpioFuncLock; dev is only compared, never used.
+ */
 static struct rp1gpioSoftc *
 rp1gpioFuncSoftc(device_t dev)
 {
+	struct rp1gpioSoftc *sc;
 
-	if (dev == NULL || device_get_driver(dev) != &rp1gpioDriver ||
-	    !device_is_attached(dev))
-		return (NULL);
-	return (device_get_softc(dev));
+	sx_assert(&rp1gpioFuncLock, SA_LOCKED);
+	LIST_FOREACH(sc, &rp1gpioFuncList, funcLink) {
+		if (sc->dev == dev)
+			return (sc);
+	}
+	return (NULL);
+}
+
+void
+rp1gpioFuncAttach(struct rp1gpioSoftc *sc)
+{
+
+	sx_xlock(&rp1gpioFuncLock);
+	LIST_INSERT_HEAD(&rp1gpioFuncList, sc, funcLink);
+	sc->funcListed = true;
+	sx_xunlock(&rp1gpioFuncLock);
+}
+
+void
+rp1gpioFuncDetach(struct rp1gpioSoftc *sc)
+{
+
+	/* Exclusive: waits until no exported call is in flight. */
+	sx_xlock(&rp1gpioFuncLock);
+	if (sc->funcListed) {
+		LIST_REMOVE(sc, funcLink);
+		sc->funcListed = false;
+	}
+	sx_xunlock(&rp1gpioFuncLock);
 }
 
 static int
@@ -91,42 +136,47 @@ rp1gpioFuncGet(struct rp1gpioSoftc *sc, u_int pin)
 device_t
 rp1gpioDevice(void)
 {
-	devclass_t dc;
+	struct rp1gpioSoftc *sc;
 	device_t dev;
-	int unit;
 
-	dc = devclass_find("gpio");
-	if (dc == NULL)
-		return (NULL);
-	for (unit = 0; unit <= devclass_get_maxunit(dc); unit++) {
-		dev = devclass_get_device(dc, unit);
-		if (rp1gpioFuncSoftc(dev) != NULL)
-			return (dev);
-	}
-	return (NULL);
+	sx_slock(&rp1gpioFuncLock);
+	sc = LIST_FIRST(&rp1gpioFuncList);
+	dev = sc != NULL ? sc->dev : NULL;
+	sx_sunlock(&rp1gpioFuncLock);
+	return (dev);
 }
 
 int
 rp1gpioPinFunc(device_t gpioDev, u_int pin, u_int funcsel)
 {
-	struct rp1gpioSoftc *sc = rp1gpioFuncSoftc(gpioDev);
+	struct rp1gpioSoftc *sc;
+	int error;
 
-	if (sc == NULL)
-		return (ENXIO);
-	return (rp1gpioFuncSet(sc, pin, funcsel));
+	sx_slock(&rp1gpioFuncLock);
+	sc = rp1gpioFuncSoftc(gpioDev);
+	error = sc != NULL ? rp1gpioFuncSet(sc, pin, funcsel) : ENXIO;
+	sx_sunlock(&rp1gpioFuncLock);
+	return (error);
 }
 
 int
 rp1gpioPinGetFunc(device_t gpioDev, u_int pin, u_int *funcsel)
 {
-	struct rp1gpioSoftc *sc = rp1gpioFuncSoftc(gpioDev);
+	struct rp1gpioSoftc *sc;
+	int error;
 
+	sx_slock(&rp1gpioFuncLock);
+	sc = rp1gpioFuncSoftc(gpioDev);
 	if (sc == NULL)
-		return (ENXIO);
-	if (!rp1gpioPinIsHeader(pin))
-		return (EINVAL);
-	*funcsel = rp1gpioFuncGet(sc, pin);
-	return (0);
+		error = ENXIO;
+	else if (!rp1gpioPinIsHeader(pin))
+		error = EINVAL;
+	else {
+		*funcsel = rp1gpioFuncGet(sc, pin);
+		error = 0;
+	}
+	sx_sunlock(&rp1gpioFuncLock);
+	return (error);
 }
 
 static int

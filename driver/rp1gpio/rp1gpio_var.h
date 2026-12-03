@@ -39,6 +39,10 @@ struct rp1gpioSoftc {
 
 	bool			sysctlReady;
 	struct sysctl_ctx_list	sysctlCtx;	/* freed first in detach */
+
+	/* Exported API, rp1gpio_func.c: on its list while true. */
+	bool			funcListed;
+	LIST_ENTRY(rp1gpioSoftc) funcLink;
 };
 
 /* The register slot of pin p's bank, one per kind. */
@@ -67,12 +71,14 @@ void		rp1gpioLedDetach(struct rp1gpioSoftc *sc);
 /*
  * Alternate functions of bank 0 (rp1gpio_func.c): the sysctls func and
  * funcname of pin j go into pinList, in the context of the intr file.
+ * FuncAttach opens the exported API (driver/include/rp1gpio.h) to sc;
+ * FuncDetach closes it and returns once no call is still in it.  Detach
+ * is safe after any attach.
  */
+void		rp1gpioFuncAttach(struct rp1gpioSoftc *sc);
+void		rp1gpioFuncDetach(struct rp1gpioSoftc *sc);
 void		rp1gpioFuncSysctl(struct rp1gpioSoftc *sc,
 		    struct sysctl_oid_list *pinList, int j);
-
-/* The driver of rp1gpio.c, to tell our device from other "gpio" ones. */
-extern struct kobj_class rp1gpioDriver;
 
 /* gpio_if methods, rp1gpio_pin.c. */
 device_t	rp1gpioGetBus(device_t dev);

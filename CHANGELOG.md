@@ -55,3 +55,4 @@ All notable changes to this project will be documented in this file.
 - Interrupt teardown: a barrier so no filter runs while a vector is removed.
 - `rp1spi`: a transfer in a no-sleep context returns `EBUSY` instead of sleeping.
 - `rp1spi`: frame count overflow.
+- `rp1gpio`: `rp1gpioPinFunc` and `rp1gpioPinGetFunc` from another module could take the softc mutex after `devctl detach rp1gpio` had destroyed it, since they checked only `device_is_attached`. The exported calls now find the controller on a list of attached `rp1gpio` softcs and hold a module-wide `sx(9)` lock shared for the whole call; detach takes it exclusive to take the softc off the list, which waits for calls in flight. `rp1gpioDevice()` reads the same list instead of walking devclass `gpio`. Checked with `make buildcheck` only; not run on a board.

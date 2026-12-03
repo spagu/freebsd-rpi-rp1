@@ -110,6 +110,9 @@ declared in
 .In rp1gpio.h ;
 .Fn rp1gpioDevice
 returns the attached controller.
+A call that races with detach either finishes before the controller is
+torn down or fails with
+.Er ENXIO .
 .Sh LOADER TUNABLES
 .Bl -tag -width indent
 .It Va hw.rp1gpio.led.pin
@@ -145,7 +148,9 @@ The pin does not exist, or the flags or function are not offered.
 .It Er ENXIO
 Edge counting was asked for and
 .Xr rp1 4
-has no interrupt.
+has no interrupt, or an exported function was given a device that is
+not an attached
+.Nm .
 .El
 .Sh SEE ALSO
 .Xr gpio 4 ,

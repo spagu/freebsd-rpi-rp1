@@ -99,6 +99,7 @@ rp1gpioAttach(device_t dev)
 	}
 	bus_attach_children(dev);
 	rp1gpioLedAttach(sc);
+	rp1gpioFuncAttach(sc);
 	return (0);
 
 fail:
@@ -120,6 +121,8 @@ rp1gpioDetach(device_t dev)
 			return (error);
 		sc->busdev = NULL;
 	}
+	/* Other modules first: no call of theirs is left past this. */
+	rp1gpioFuncDetach(sc);
 	/* The LED goes before the pins are put back. */
 	rp1gpioLedDetach(sc);
 	if (mtx_initialized(&sc->mtx)) {
