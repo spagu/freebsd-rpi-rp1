@@ -41,7 +41,7 @@
 #include "rp1gpio_var.h"
 
 #define	RP1GPIO_BANK0(sc)	((sc)->res[RP1_GPIO_RID_CTRL])
-#define	RP1GPIO_BANK0_PINS	((1u << RP1GPIO_WRITABLE_PINS) - 1)
+#define	RP1GPIO_BANK0_MASK	((1u << RP1GPIO_HEADER_PINS) - 1)
 
 static int
 rp1gpioIntr(void *arg)
@@ -54,7 +54,7 @@ rp1gpioIntr(void *arg)
 	    RP1GPIO_PCIE_INTS), atomic_load_acq_32(&sc->edgePins));
 	if (pending == 0)
 		return (FILTER_STRAY);
-	for (j = 0; j < RP1GPIO_WRITABLE_PINS; j++) {
+	for (j = 0; j < RP1GPIO_HEADER_PINS; j++) {
 		if ((pending & (1u << j)) == 0)
 			continue;
 		bus_write_4(RP1GPIO_BANK0(sc), RP1GPIO_ALIAS_SET +
@@ -96,7 +96,7 @@ rp1gpioEdgeRestore(struct rp1gpioSoftc *sc, int j)
 		rp1gpioEdgeSet(sc, j, RP1GPIO_EDGE_NONE);
 	mtx_lock(&sc->mtx);
 	ctrl = bus_read_4(res, RP1GPIO_CTRL(j));
-	restored = rp1gpioCtrlRestoreIrq(ctrl, sc->savedCtrl[j]);
+	restored = rp1gpioCtrlRestoreIrq(ctrl, sc->saved[j].ctrl);
 	if (restored != ctrl)
 		bus_write_4(res, RP1GPIO_CTRL(j), restored);
 	mtx_unlock(&sc->mtx);
@@ -136,7 +136,7 @@ rp1gpioIntrSysctl(struct rp1gpioSoftc *sc)
 	list = SYSCTL_CHILDREN(SYSCTL_ADD_NODE(ctx,
 	    SYSCTL_CHILDREN(device_get_sysctl_tree(sc->dev)), OID_AUTO, "pin",
 	    CTLFLAG_RD | CTLFLAG_MPSAFE, NULL, "Header pins (bank 0)"));
-	for (j = 0; j < RP1GPIO_WRITABLE_PINS; j++) {
+	for (j = 0; j < RP1GPIO_HEADER_PINS; j++) {
 		snprintf(name, sizeof(name), "%d", j);
 		pinList = SYSCTL_CHILDREN(SYSCTL_ADD_NODE(ctx, list, OID_AUTO,
 		    name, CTLFLAG_RD | CTLFLAG_MPSAFE, NULL, "Pin"));
@@ -162,7 +162,7 @@ rp1gpioIntrAttach(struct rp1gpioSoftc *sc)
 	rp1gpioIntrSysctl(sc);
 	/* No pin of bank 0 raises the vector before we ask it to. */
 	bus_write_4(RP1GPIO_BANK0(sc), RP1GPIO_ALIAS_CLR + RP1GPIO_PCIE_INTE,
-	    RP1GPIO_BANK0_PINS);
+	    RP1GPIO_BANK0_MASK);
 	sc->irqRes = bus_alloc_resource_any(sc->dev, SYS_RES_IRQ, &rid,
 	    RF_ACTIVE);
 	if (sc->irqRes == NULL) {
@@ -193,7 +193,7 @@ rp1gpioIntrDetach(struct rp1gpioSoftc *sc)
 		sc->sysctlReady = false;
 	}
 	if (attached && RP1GPIO_BANK0(sc) != NULL) {
-		for (j = 0; j < RP1GPIO_WRITABLE_PINS; j++)
+		for (j = 0; j < RP1GPIO_HEADER_PINS; j++)
 			rp1gpioEdgeRestore(sc, j);
 	}
 	if (sc->intrCookie != NULL) {

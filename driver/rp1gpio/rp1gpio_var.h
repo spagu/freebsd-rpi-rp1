@@ -13,6 +13,9 @@
 #define	_RP1GPIO_VAR_H_
 
 #include "rp1gpio_logic.h"
+#include "rp1gpio_state_logic.h"
+
+struct cdev;
 
 struct rp1gpioSoftc {
 	device_t		dev;
@@ -24,13 +27,15 @@ struct rp1gpioSoftc {
 	struct resource		*irqRes;	/* RP1 vector 0 */
 	void			*intrCookie;
 	uint32_t		edgePins;	/* PCIE_INTE bits we set */
-	uint64_t		edges[RP1GPIO_WRITABLE_PINS];
+	uint64_t		edges[RP1GPIO_HEADER_PINS];
 
-	/* Alternate functions, rp1gpio_func.c: bank 0 as found at attach. */
-	uint32_t		savedCtrl[RP1GPIO_WRITABLE_PINS];
-	uint32_t		savedPad[RP1GPIO_WRITABLE_PINS];
-	uint32_t		savedOe;	/* RIO OE bits at attach */
-	uint32_t		funcPins;	/* pins whose CTRL or pad we set */
+	/* Pin state, rp1gpio_state.c: every pin as found at attach. */
+	struct rp1gpioPinState	saved[RP1_GPIO_PINS];	/* by pin number */
+	uint32_t		touched[RP1_GPIO_BANKS];	/* bank bits we changed */
+
+	/* LED, rp1gpio_led.c. */
+	struct cdev		*ledCdev;	/* NULL: no LED */
+	struct rp1gpioPin	ledPin;
 
 	bool			sysctlReady;
 	struct sysctl_ctx_list	sysctlCtx;	/* freed first in detach */
@@ -46,12 +51,23 @@ void		rp1gpioIntrAttach(struct rp1gpioSoftc *sc);
 void		rp1gpioIntrDetach(struct rp1gpioSoftc *sc);
 
 /*
- * Alternate functions of bank 0 (rp1gpio_func.c).  Attach records the
- * pins, detach puts back those whose function was set; the sysctls func
- * and funcname of pin j go into pinList, in the context of the intr file.
+ * Pin state (rp1gpio_state.c).  Save records every pin as the firmware
+ * left it; Restore puts back the pins marked with rp1gpioTouch(), never
+ * the fan pin.  Touch is atomic and needs no lock.
  */
-void		rp1gpioFuncAttach(struct rp1gpioSoftc *sc);
-void		rp1gpioFuncDetach(struct rp1gpioSoftc *sc);
+void		rp1gpioStateSave(struct rp1gpioSoftc *sc);
+void		rp1gpioStateRestore(struct rp1gpioSoftc *sc);
+void		rp1gpioTouch(struct rp1gpioSoftc *sc,
+		    const struct rp1gpioPin *p);
+
+/* The optional LED (rp1gpio_led.c); detach is safe after any attach. */
+void		rp1gpioLedAttach(struct rp1gpioSoftc *sc);
+void		rp1gpioLedDetach(struct rp1gpioSoftc *sc);
+
+/*
+ * Alternate functions of bank 0 (rp1gpio_func.c): the sysctls func and
+ * funcname of pin j go into pinList, in the context of the intr file.
+ */
 void		rp1gpioFuncSysctl(struct rp1gpioSoftc *sc,
 		    struct sysctl_oid_list *pinList, int j);
 

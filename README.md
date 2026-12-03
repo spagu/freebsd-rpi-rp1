@@ -19,7 +19,7 @@ All function modules depend on `rp1` (contract `RP1_BUS_VERSION` 3, one version 
 | Module | Gives | Also depends on | Manual | Document |
 | --- | --- | --- | --- | --- |
 | `rp1` | bus: ACPI `\_SB_.RP1B`, chip id, clocks, interrupts over the shared line, child devices | `acpi` | none (see the design) | [bus-design](docs/bus-design.md), [clocks](docs/clocks.md), [interrupts](docs/interrupts.md) |
-| `rp1gpio` | 54 pins as `gpio(4)`, bank 0 writable, edge counting, pin function | `gpiobus` | [rp1gpio(4)](man/rp1gpio.4) | [gpio](docs/gpio.md) |
+| `rp1gpio` | 54 pins as `gpio(4)`, all writable except the fan pin; edge counting and pin function on bank 0; optional `led(4)` device (`hw.rp1gpio.led.pin`) | `gpiobus` | [rp1gpio(4)](man/rp1gpio.4) | [gpio](docs/gpio.md) |
 | `rp1pwm` | PWM0 (PWM1 with `hw.rp1.pwm1=1`) as `pwmbus(4)` | `pwmbus` | [rp1pwm(4)](man/rp1pwm.4) | [pwm](docs/pwm.md) |
 | `rp1eth` | Ethernet through the stock `cgem(4)`; refuses on kernels with INVARIANTS | none | [rp1eth(4)](man/rp1eth.4) | [ethernet](docs/ethernet.md) |
 | `rp1uart` | header UARTs as `uart(4)` PL011 | none | [rp1uart(4)](man/rp1uart.4) | [uart](docs/uart.md) |

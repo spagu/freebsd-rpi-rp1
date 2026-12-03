@@ -20,6 +20,13 @@
 #include "rp1gpio_reg.h"
 #include "rp1gpio_funcs.h"
 
+/*
+ * The fan pin is bank 2 entry 11 [M]; the pin numbering is [U].  If the
+ * bank start moves, the fan protection must be looked at again.
+ */
+_Static_assert(RP1GPIO_FAN_PIN - RP1GPIO_BANK2_FIRST == 11,
+    "RP1GPIO_FAN_PIN is not bank 2 entry 11");
+
 bool
 rp1gpioPinFind(uint32_t pin, struct rp1gpioPin *p)
 {
@@ -40,13 +47,20 @@ rp1gpioPinFind(uint32_t pin, struct rp1gpioPin *p)
 	return (true);
 }
 
+bool
+rp1gpioPinIsHeader(uint32_t pin)
+{
+
+	return (pin < RP1GPIO_HEADER_PINS);
+}
+
 int
 rp1gpioPinWritable(uint32_t pin)
 {
 
 	if (pin >= RP1_GPIO_PINS)
 		return (EINVAL);
-	return (pin < RP1GPIO_WRITABLE_PINS ? 0 : EPERM);
+	return (pin == RP1GPIO_FAN_PIN ? EPERM : 0);
 }
 
 uint32_t
@@ -85,7 +99,7 @@ const char *
 rp1gpioFuncName(uint32_t pin, uint32_t funcsel)
 {
 
-	if (pin >= RP1GPIO_WRITABLE_PINS)
+	if (!rp1gpioPinIsHeader(pin))
 		return (NULL);
 	if (funcsel == RP1GPIO_FUNC_NULL)
 		return ("NULL");
@@ -97,11 +111,11 @@ rp1gpioFuncName(uint32_t pin, uint32_t funcsel)
 int
 rp1gpioFuncCheck(uint32_t pin, uint32_t funcsel)
 {
-	int error;
 
-	error = rp1gpioPinWritable(pin);
-	if (error != 0)
-		return (error);
+	if (pin >= RP1_GPIO_PINS)
+		return (EINVAL);
+	if (!rp1gpioPinIsHeader(pin))
+		return (EPERM);
 	if (funcsel == RP1GPIO_FUNC_PROC_RIO ||
 	    funcsel >= RP1GPIO_FUNC_COUNT ||
 	    rp1gpioFuncTable[pin][funcsel] == NULL)
@@ -202,7 +216,7 @@ bool
 rp1gpioEdgeValid(uint32_t pin, int mode)
 {
 
-	return (pin < RP1GPIO_WRITABLE_PINS && mode >= RP1GPIO_EDGE_NONE &&
+	return (rp1gpioPinIsHeader(pin) && mode >= RP1GPIO_EDGE_NONE &&
 	    mode <= RP1GPIO_EDGE_BOTH);
 }
 
@@ -235,7 +249,7 @@ uint32_t
 rp1gpioIntPending(uint32_t ints, uint32_t enabled)
 {
 
-	return (ints & enabled & ((1u << RP1GPIO_WRITABLE_PINS) - 1));
+	return (ints & enabled & ((1u << RP1GPIO_HEADER_PINS) - 1));
 }
 
 void

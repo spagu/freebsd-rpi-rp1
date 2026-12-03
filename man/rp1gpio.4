@@ -3,7 +3,7 @@
 .\"
 .\" Copyright (c) 2026 spagu
 .\"
-.Dd January 1, 2026
+.Dd December 3, 2026
 .Dt RP1GPIO 4
 .Os
 .Sh NAME
@@ -32,10 +32,16 @@ and
 .Xr gpioc 4
 work on its pins.
 Pins are numbered as the chip numbers them, GPIO0 to GPIO53.
-Only bank 0, GPIO0 to GPIO27, the 40-pin header, can be changed.
-Banks 1 and 2, GPIO28 to GPIO53, are internal to the board and read only:
-setting flags, the function or the output of such a pin fails with
-.Er EPERM .
+Bank 0, GPIO0 to GPIO27, is the 40-pin header.
+Banks 1 and 2, GPIO28 to GPIO53, are internal to the board;
+see
+.Sx CAVEATS .
+Flags, output and toggle work on every pin except GPIO45.
+GPIO45 is the fan pin, driven by another module through PWM1.
+It reports no capabilities, fails every change with
+.Er EPERM ,
+and is never written or restored.
+Selecting a function other than plain GPIO is possible on bank 0 only.
 .Pp
 Pins support the input, output, pull-up and pull-down flags.
 Setting input or output also selects plain GPIO, function a5
@@ -87,11 +93,14 @@ sysctl dev.gpio.0.pin.15.func=4
 .Pp
 When
 .Nm
-detaches, the function, output overrides, input enable, output disable, pulls and
-output enable of every pin whose function or flags were set (through the
-sysctls, the exported functions or gpioctl) are put back as found at
-attach, edge counting is stopped and the interrupt masks go back as the
-firmware left them.
+detaches, every pin that was changed is put back as found at attach.
+This covers the function, output overrides, input enable, output disable,
+pulls, output enable and output value of pins changed through the
+sysctls, the exported functions,
+.Xr gpioctl 8
+or the LED.
+Edge counting is stopped
+and the interrupt masks go back as the firmware left them.
 .Pp
 Other modules select functions through
 .Fn rp1gpioPinFunc
@@ -101,9 +110,55 @@ declared in
 .In rp1gpio.h ;
 .Fn rp1gpioDevice
 returns the attached controller.
+.Sh LOADER TUNABLES
+.Bl -tag -width indent
+.It Va hw.rp1gpio.led.pin
+Pin number, 0 to 53 except 45, of an LED.
+The default is \-1, no LED.
+The pin is made an output and switched off at attach,
+and
+.Xr led 4
+creates
+.Pa /dev/led/gpioN .
+A value that is no pin, or 45, is reported on the console and ignored;
+the module still loads.
+The LED is taken as active high.
+.El
+.Sh FILES
+.Bl -tag -width ".Pa /dev/led/gpioN"
+.It Pa /dev/led/gpioN
+The
+.Xr led 4
+device of pin
+.Va N ,
+present when
+.Va hw.rp1gpio.led.pin
+is set.
+.El
+.Sh ERRORS
+.Bl -tag -width Er
+.It Er EPERM
+The pin is GPIO45, or a function other than plain GPIO
+was asked for on a pin of bank 1 or 2.
+.It Er EINVAL
+The pin does not exist, or the flags or function are not offered.
+.It Er ENXIO
+Edge counting was asked for and
+.Xr rp1 4
+has no interrupt.
+.El
 .Sh SEE ALSO
 .Xr gpio 4 ,
 .Xr gpiobus 4 ,
 .Xr gpioc 4 ,
+.Xr led 4 ,
 .Xr rp1 4 ,
 .Xr gpioctl 8
+.Sh CAVEATS
+The datasheet marks the pins of banks 1 and 2 as reserved for internal use.
+The firmware drives some of them.
+GPIO32 probably resets the Ethernet PHY.
+Writing to these pins can switch off part of the board.
+.Sh BUGS
+The LED is assumed to be active high;
+an active low LED shows the opposite state.

@@ -16,7 +16,7 @@
 
 #define	RP1GPIO_FUNC_COUNT	9	/* a0 to a8 */
 
-static const char *const rp1gpioFuncTable[RP1GPIO_WRITABLE_PINS]
+static const char *const rp1gpioFuncTable[RP1GPIO_HEADER_PINS]
     [RP1GPIO_FUNC_COUNT] = {
 	/* 0 */ { "SPI0_SIO[3]", "DPI_PCLK", "UART1_TX", "I2C0_SDA", NULL, "SYS_RIO[0]", "PROC_RIO[0]", "PIO[0]", "SPI2_CSn[0]" },
 	/* 1 */ { "SPI0_SIO[2]", "DPI_DE", "UART1_RX", "I2C0_SCL", NULL, "SYS_RIO[1]", "PROC_RIO[1]", "PIO[1]", "SPI2_SIO[1]" },

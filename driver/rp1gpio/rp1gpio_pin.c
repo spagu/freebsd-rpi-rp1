@@ -111,8 +111,8 @@ rp1gpioPinSetflags(device_t dev, uint32_t pin, uint32_t flags)
 	pad = bus_read_4(RP1GPIO_PADS_RES(sc, &p), RP1GPIO_PAD(p.index));
 	bus_write_4(RP1GPIO_PADS_RES(sc, &p), RP1GPIO_PAD(p.index),
 	    rp1gpioPadForFlags(pad, flags));
-	/* Detach puts this pin back as found (rp1gpio_func.c). */
-	sc->funcPins |= p.mask;
+	/* Detach puts this pin back as found (rp1gpio_state.c). */
+	rp1gpioTouch(sc, &p);
 	if ((flags & (GPIO_PIN_INPUT | GPIO_PIN_OUTPUT)) != 0) {
 		bus_write_4(RP1GPIO_RIO_RES(sc, &p), RP1GPIO_RIO_OE +
 		    ((flags & GPIO_PIN_OUTPUT) != 0 ? RP1GPIO_ALIAS_SET :
@@ -139,7 +139,7 @@ rp1gpioPinGet(device_t dev, uint32_t pin, uint32_t *value)
 	return (0);
 }
 
-/* Writes mask to the RIO OUT alias at aliasOff; bank 0 pins only. */
+/* Writes mask to the RIO OUT alias at aliasOff; any pin but the fan's. */
 static int
 rp1gpioOutWrite(device_t dev, uint32_t pin, bus_size_t aliasOff)
 {
@@ -151,6 +151,8 @@ rp1gpioOutWrite(device_t dev, uint32_t pin, bus_size_t aliasOff)
 	if (error != 0)
 		return (error);
 	rp1gpioPinFind(pin, &p);
+	/* OUT changes even on an input pin: put back at detach too. */
+	rp1gpioTouch(sc, &p);
 	bus_write_4(RP1GPIO_RIO_RES(sc, &p), RP1GPIO_RIO_OUT + aliasOff,
 	    p.mask);
 	return (0);

@@ -7,6 +7,8 @@
 #   test_rp1_child_logic  driver/rp1/rp1_child_logic.c (children table)
 #   test_rp1gpio_logic    driver/rp1gpio/rp1gpio_logic.c (pins, registers,
 #                         edges, functions; test_rp1gpio_edge.c is linked in)
+#   test_rp1gpio_state_logic  driver/rp1gpio/rp1gpio_state_logic.c (restore
+#                         plan, LED pin; rp1gpio_logic.c is linked in)
 #   test_rp1spi_logic     driver/rp1spi/rp1spi_logic.c (dividers, CTRLR0, FIFO)
 #   test_rp1uart_logic    driver/rp1uart/rp1uart_logic.c (instances, rclk)
 #   test_rp1pwm_logic     driver/rp1pwm/rp1pwm_logic.c (ns/ticks, register words)
@@ -26,10 +28,11 @@ TESTFLAGS =	-std=c11 -Wall -Wextra -Werror -O0 -g --coverage \
 		-I$(DRIVER)/rp1pwm -I$(DRIVER)/rp1eth -I$(PEEK)
 # Measured logic files; test_<name> is the program for each.
 LOGIC =		rp1_logic rp1_clk_logic rp1_intr_logic rp1_child_logic \
-		rp1gpio_logic rp1spi_logic rp1uart_logic rp1iic_logic rp1pwm_logic \
+		rp1gpio_logic rp1gpio_state_logic rp1spi_logic rp1uart_logic rp1iic_logic rp1pwm_logic \
 		rp1eth_logic rp1peek_logic
 TESTS =		test_rp1_logic test_rp1_clk_logic test_rp1_intr_logic \
-		test_rp1_child_logic test_rp1gpio_logic test_rp1spi_logic \
+		test_rp1_child_logic test_rp1gpio_logic \
+		test_rp1gpio_state_logic test_rp1spi_logic \
 		test_rp1uart_logic test_rp1iic_logic test_rp1pwm_logic \
 		test_rp1eth_logic test_rp1peek_logic
 RP1H =		check.h $(DRIVER)/rp1/rp1_reg.h $(DRIVER)/include/rp1_bus.h
@@ -66,6 +69,19 @@ test_rp1gpio_logic: test_rp1gpio_logic.c test_rp1gpio_edge.c check.h \
     $(DRIVER)/include/rp1_bus.h
 	$(CC) $(TESTFLAGS) -o test_rp1gpio_logic test_rp1gpio_logic.c \
 	    test_rp1gpio_edge.c $(DRIVER)/rp1gpio/rp1gpio_logic.c
+
+# The plan uses the register helpers of rp1gpio_logic.c; only
+# rp1gpio_state_logic.c is measured here.
+test_rp1gpio_state_logic: test_rp1gpio_state_logic.c check.h \
+    $(DRIVER)/rp1gpio/rp1gpio_state_logic.c \
+    $(DRIVER)/rp1gpio/rp1gpio_state_logic.h \
+    $(DRIVER)/rp1gpio/rp1gpio_logic.c $(DRIVER)/rp1gpio/rp1gpio_logic.h \
+    $(DRIVER)/rp1gpio/rp1gpio_reg.h $(DRIVER)/rp1gpio/rp1gpio_funcs.h \
+    $(DRIVER)/include/rp1_bus.h
+	$(CC) $(TESTFLAGS) -o test_rp1gpio_state_logic \
+	    test_rp1gpio_state_logic.c \
+	    $(DRIVER)/rp1gpio/rp1gpio_state_logic.c \
+	    $(DRIVER)/rp1gpio/rp1gpio_logic.c
 
 test_rp1spi_logic: test_rp1spi_logic.c check.h \
     $(DRIVER)/rp1spi/rp1spi_logic.c $(DRIVER)/rp1spi/rp1spi_logic.h \

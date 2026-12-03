@@ -61,7 +61,7 @@ RP1's SPI is Synopsys DW_apb_ssi v4.02a (RP1 datasheet, section 3.6). FreeBSD 15
 
 ## LEDs
 
-`gpioled(4)` attaches under a GPIO bus only without FDT, which GENERIC arm64 has. `rp1gpio` instead calls `led_create()` and `led_destroy()` (`sys/dev/led/led.c:274,306`) for the power LED, thought to be GPIO44 **[U]** ([gpio.md](gpio.md)). Where the activity LED sits is **[U]**.
+On arm64 GENERIC, which has `options FDT`, `gpioled.ko` is built from `gpioled_fdt.c` and attaches only to a `gpio-leds` node under `ofwbus` or `simplebus` **[R]** (`sys/modules/gpio/gpioled/Makefile`, `sys/dev/gpio/gpioled_fdt.c:147,226-227`); `rp1gpio` sits below ACPI, so it finds no node. `rp1gpio` instead calls `led_create()` and `led_destroy()` (`sys/dev/led/led.c:274,306`) for the pin named by `hw.rp1gpio.led.pin` ([gpio.md](gpio.md)). The power LED is thought to be GPIO44 **[U]**; where the activity LED sits is **[U]**.
 
 ## Clocks and resets
 

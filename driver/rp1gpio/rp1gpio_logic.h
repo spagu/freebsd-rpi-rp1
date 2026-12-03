@@ -34,8 +34,22 @@
 #define	RP1GPIO_CAPS		(RP1GPIO_FLAG_INPUT | RP1GPIO_FLAG_OUTPUT | \
 				    RP1GPIO_FLAG_PULLUP | RP1GPIO_FLAG_PULLDOWN)
 
-/* GPIO 0-27, bank 0, the 40-pin header: the only pins we change. */
-#define	RP1GPIO_WRITABLE_PINS	28
+/*
+ * GPIO 0-27, bank 0, the 40-pin header: the pins with alternate functions
+ * (rp1gpioFuncName, datasheet table 4 names bank 0 only) and with edge
+ * counting (vector 0 serves bank 0).  Not the rule for writing; that is
+ * rp1gpioPinWritable().
+ */
+#define	RP1GPIO_HEADER_PINS	28
+
+/*
+ * GPIO45 (bank 2 entry 11) is the fan pin: rp1fan drives it through PWM1
+ * (FUNCSEL 0) [M], and the project leaves it alone until phase 6.  The
+ * one pin of the chip this driver neither writes nor restores.  The
+ * number rests on the bank start (rp1gpio_reg.h, [U]) while the entry 11
+ * is measured: rp1gpio_logic.c asserts at compile time that they agree.
+ */
+#define	RP1GPIO_FAN_PIN		45
 
 /* Where a pin lives: its bank and its bit in that bank's registers. */
 struct rp1gpioPin {
@@ -47,11 +61,15 @@ struct rp1gpioPin {
 /* Fill *p for a pin number; false when the chip has no such pin. */
 bool		rp1gpioPinFind(uint32_t pin, struct rp1gpioPin *p);
 
+/* True for GPIO 0-27 (bank 0, the header). */
+bool		rp1gpioPinIsHeader(uint32_t pin);
+
 /*
  * 0 when the pin may be changed, EINVAL when it does not exist, EPERM
- * for banks 1 and 2: rp1fan drives GPIO45 [M] and GPIO32 is thought to
- * reset the Ethernet PHY [U] (docs/gpio.md), so the driver leaves those
- * banks as the firmware set them.
+ * for the fan pin only.  Banks 1 and 2 are writable: take care, GPIO32
+ * is thought to reset the Ethernet PHY [U] (docs/gpio.md) and the
+ * firmware drives some of these pins high; every pin changed is put
+ * back as found when rp1gpio detaches.
  */
 int		rp1gpioPinWritable(uint32_t pin);
 
@@ -79,7 +97,10 @@ const char	*rp1gpioFuncName(uint32_t pin, uint32_t funcsel);
 /*
  * 0 when funcsel may be selected on pin: EINVAL for a pin that does not
  * exist, a funcsel that is not a0 to a8 or has no name on that pin, and
- * a6 (PROC_RIO belongs to RP1's own processors); EPERM for banks 1 and 2.
+ * a6 (PROC_RIO belongs to RP1's own processors); EPERM for banks 1 and 2
+ * (no function names there in the datasheet, so none are offered; EPERM
+ * as for any pin this driver does not mux, EINVAL stays for what does
+ * not exist).
  */
 int		rp1gpioFuncCheck(uint32_t pin, uint32_t funcsel);
 

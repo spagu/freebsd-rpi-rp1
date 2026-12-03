@@ -6,13 +6,15 @@
 
 /*
  * rp1gpio: the GPIO pins of the RP1 chip as a gpio(4) controller, child
- * of the rp1 bus.  Pin numbers are RP1 GPIO numbers 0-53; only bank 0
- * (GPIO 0-27, the 40-pin header) can be changed, and only bank 0 pins
- * count edges.
+ * of the rp1 bus.  Pin numbers are RP1 GPIO numbers 0-53; every pin but
+ * the fan pin (GPIO45) can be changed, and every pin changed is put back
+ * as found at detach.  Only bank 0 (GPIO 0-27, the 40-pin header) has
+ * alternate functions and counts edges.
  *
  * This file holds newbus and the module; the gpio methods are in
  * rp1gpio_pin.c, edge counting in rp1gpio_intr.c, alternate functions
- * (pin muxing) in rp1gpio_func.c, the register
+ * (pin muxing) in rp1gpio_func.c, saving and restoring pins in
+ * rp1gpio_state.c, the optional LED in rp1gpio_led.c, the register
  * arithmetic in rp1gpio_logic.c.
  */
 
@@ -86,7 +88,7 @@ rp1gpioAttach(device_t dev)
 		}
 	}
 
-	rp1gpioFuncAttach(sc);
+	rp1gpioStateSave(sc);
 	rp1gpioIntrAttach(sc);
 
 	sc->busdev = gpiobus_add_bus(dev);
@@ -96,6 +98,7 @@ rp1gpioAttach(device_t dev)
 		goto fail;
 	}
 	bus_attach_children(dev);
+	rp1gpioLedAttach(sc);
 	return (0);
 
 fail:
@@ -117,9 +120,11 @@ rp1gpioDetach(device_t dev)
 			return (error);
 		sc->busdev = NULL;
 	}
+	/* The LED goes before the pins are put back. */
+	rp1gpioLedDetach(sc);
 	if (mtx_initialized(&sc->mtx)) {
 		rp1gpioIntrDetach(sc);
-		rp1gpioFuncDetach(sc);
+		rp1gpioStateRestore(sc);
 	}
 	bus_release_resources(dev, rp1gpioSpec, sc->res);
 	if (mtx_initialized(&sc->mtx))

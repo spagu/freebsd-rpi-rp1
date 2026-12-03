@@ -36,8 +36,11 @@ testEdgeValid(void)
 
 	CHECK(rp1gpioEdgeValid(0, RP1GPIO_EDGE_NONE));
 	CHECK(rp1gpioEdgeValid(27, RP1GPIO_EDGE_BOTH));
+	/* Banks 1 and 2 are writable now, but vector 0 serves bank 0. */
 	CHECK(!rp1gpioEdgeValid(28, RP1GPIO_EDGE_RISING));	/* bank 1 */
+	CHECK(!rp1gpioEdgeValid(44, RP1GPIO_EDGE_RISING));	/* bank 2 */
 	CHECK(!rp1gpioEdgeValid(45, RP1GPIO_EDGE_RISING));	/* the fan */
+	CHECK(!rp1gpioEdgeValid(53, RP1GPIO_EDGE_NONE));
 	CHECK(!rp1gpioEdgeValid(17, -1));
 	CHECK(!rp1gpioEdgeValid(17, 4));
 }

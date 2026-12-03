@@ -15,14 +15,12 @@
  * Setting a function writes the pad first (input enable on, output
  * disable off; the pad resets to IE 0 and OD 1, datasheet table 21) and
  * then CTRL (overrides cleared, FUNCSEL), under sc->mtx like gpio(4)
- * setflags.  Attach records CTRL and pad of every bank 0 pin; detach puts
- * FUNCSEL, the overrides, IE and OD back for the pins whose function we
- * set.  Banks 1 and 2 (rp1fan's GPIO45) are never touched.
+ * setflags.  The pin is marked for rp1gpio_state.c, which puts it back as
+ * found at detach.  Functions exist for bank 0 only (datasheet table 4
+ * names no others); banks 1 and 2 are refused.
  *
  * gpio(4): setflags with INPUT or OUTPUT selects SYS_RIO again
- * (rp1gpioCtrlForGpio), so gpioctl -c J IN undoes a mux set here.  It
- * also marks the pin in funcPins, so detach restores pins changed through
- * gpioctl too (FUNCSEL, overrides, IE, OD, pulls and the RIO OE bit).
+ * (rp1gpioCtrlForGpio), so gpioctl -c J IN undoes a mux set here.
  */
 
 #include <sys/param.h>
@@ -59,12 +57,14 @@ rp1gpioFuncSoftc(device_t dev)
 static int
 rp1gpioFuncSet(struct rp1gpioSoftc *sc, u_int pin, u_int funcsel)
 {
+	struct rp1gpioPin p;
 	uint32_t ctrl, pad;
 	int error;
 
 	error = rp1gpioFuncCheck(pin, funcsel);
 	if (error != 0)
 		return (error);
+	rp1gpioPinFind(pin, &p);
 	mtx_lock(&sc->mtx);
 	pad = bus_read_4(RP1GPIO_BANK0_PADS(sc), RP1GPIO_PAD(pin));
 	bus_write_4(RP1GPIO_BANK0_PADS(sc), RP1GPIO_PAD(pin),
@@ -72,7 +72,7 @@ rp1gpioFuncSet(struct rp1gpioSoftc *sc, u_int pin, u_int funcsel)
 	ctrl = bus_read_4(RP1GPIO_BANK0_CTRL(sc), RP1GPIO_CTRL(pin));
 	bus_write_4(RP1GPIO_BANK0_CTRL(sc), RP1GPIO_CTRL(pin),
 	    rp1gpioCtrlForFunc(ctrl, funcsel));
-	sc->funcPins |= 1u << pin;
+	rp1gpioTouch(sc, &p);
 	mtx_unlock(&sc->mtx);
 	return (0);
 }
@@ -123,7 +123,7 @@ rp1gpioPinGetFunc(device_t gpioDev, u_int pin, u_int *funcsel)
 
 	if (sc == NULL)
 		return (ENXIO);
-	if (rp1gpioPinWritable(pin) != 0)
+	if (!rp1gpioPinIsHeader(pin))
 		return (EINVAL);
 	*funcsel = rp1gpioFuncGet(sc, pin);
 	return (0);
@@ -167,51 +167,4 @@ rp1gpioFuncSysctl(struct rp1gpioSoftc *sc, struct sysctl_oid_list *pinList,
 	SYSCTL_ADD_PROC(ctx, pinList, OID_AUTO, "funcname",
 	    CTLTYPE_STRING | CTLFLAG_RD | CTLFLAG_MPSAFE, sc, j,
 	    rp1gpioSysctlFuncName, "A", "Name of the selected function");
-}
-
-/* Records CTRL and pad of every bank 0 pin as the firmware left them. */
-void
-rp1gpioFuncAttach(struct rp1gpioSoftc *sc)
-{
-	int j;
-
-	sc->funcPins = 0;
-	sc->savedOe = bus_read_4(sc->res[RP1_GPIO_RID_RIO], RP1GPIO_RIO_OE) &
-	    ((1u << RP1GPIO_WRITABLE_PINS) - 1);
-	for (j = 0; j < RP1GPIO_WRITABLE_PINS; j++) {
-		sc->savedCtrl[j] = bus_read_4(RP1GPIO_BANK0_CTRL(sc),
-		    RP1GPIO_CTRL(j));
-		sc->savedPad[j] = bus_read_4(RP1GPIO_BANK0_PADS(sc),
-		    RP1GPIO_PAD(j));
-	}
-}
-
-/* Mirror of rp1gpioFuncAttach(); the registers are still mapped. */
-void
-rp1gpioFuncDetach(struct rp1gpioSoftc *sc)
-{
-	struct resource *rio = sc->res[RP1_GPIO_RID_RIO];
-	uint32_t ctrl, pad, mask;
-	int j;
-
-	if (RP1GPIO_BANK0_CTRL(sc) == NULL || RP1GPIO_BANK0_PADS(sc) == NULL ||
-	    rio == NULL)
-		return;
-	mtx_lock(&sc->mtx);
-	for (j = 0; j < RP1GPIO_WRITABLE_PINS; j++) {
-		mask = 1u << j;
-		if ((sc->funcPins & mask) == 0)
-			continue;
-		/* Stop driving first: OE as found, then function, then pad. */
-		bus_write_4(rio, RP1GPIO_RIO_OE + ((sc->savedOe & mask) != 0 ?
-		    RP1GPIO_ALIAS_SET : RP1GPIO_ALIAS_CLR), mask);
-		ctrl = bus_read_4(RP1GPIO_BANK0_CTRL(sc), RP1GPIO_CTRL(j));
-		bus_write_4(RP1GPIO_BANK0_CTRL(sc), RP1GPIO_CTRL(j),
-		    rp1gpioCtrlRestore(ctrl, sc->savedCtrl[j]));
-		pad = bus_read_4(RP1GPIO_BANK0_PADS(sc), RP1GPIO_PAD(j));
-		bus_write_4(RP1GPIO_BANK0_PADS(sc), RP1GPIO_PAD(j),
-		    rp1gpioPadRestore(pad, sc->savedPad[j]));
-	}
-	sc->funcPins = 0;
-	mtx_unlock(&sc->mtx);
 }

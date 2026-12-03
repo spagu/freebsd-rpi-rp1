@@ -87,7 +87,7 @@ Without `PINT`, `rp1` still attaches; children then get `ENXIO` from `bus_setup_
 `rp1fan` maps its blocks with `pmap_mapdev_attr()` and allocates no bus resource, so the two modules never collide in an `rman`. Until phase 6:
 
 - `rp1` never writes `clk_pwm1` (clock block `0x84`-`0x8c`, the registers the fan module writes **[M]**).
-- `rp1gpio` serves bank 0 (GPIO 0-27, the 40-pin header). Banks 1 and 2 are mapped but read only, so the fan pin (GPIO 45 **[M]**) and GPIO 32, thought to be the Ethernet PHY reset **[U]** ([gpio.md](gpio.md)), stay as the firmware and `rp1fan` left them.
+- `rp1gpio` serves all 54 pins through `gpio(4)`: bank 0 (GPIO 0-27, the 40-pin header) and banks 1 and 2 (GPIO 28-53). The fan pin (GPIO 45 **[M]**) is refused with `EPERM` and never written or restored, because `rp1fan` drives it. Pin function and edge counting cover bank 0 only. GPIO 32, thought to be the Ethernet PHY reset **[U]**, is writable like the other pins ([gpio.md](gpio.md)).
 - Unloading any module of this repository leaves the fan running.
 
 ## Start and stop

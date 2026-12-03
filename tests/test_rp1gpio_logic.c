@@ -66,15 +66,31 @@ static void
 testWritable(void)
 {
 
+	uint32_t pin;
+	int denied = 0;
+
 	CHECK(rp1gpioPinWritable(0) == 0);
 	CHECK(rp1gpioPinWritable(27) == 0);
-	CHECK(rp1gpioPinWritable(28) == EPERM);
-	CHECK(rp1gpioPinWritable(32) == EPERM);
+	/* Banks 1 and 2 are writable, the fan pin alone is not. */
+	CHECK(rp1gpioPinWritable(28) == 0);
+	CHECK(rp1gpioPinWritable(32) == 0);
+	CHECK(rp1gpioPinWritable(44) == 0);
 	CHECK(rp1gpioPinWritable(45) == EPERM);
-	CHECK(rp1gpioPinWritable(53) == EPERM);
+	CHECK(rp1gpioPinWritable(46) == 0);
+	CHECK(rp1gpioPinWritable(53) == 0);
 	CHECK(rp1gpioPinWritable(54) == EINVAL);
+	CHECK(rp1gpioPinWritable(UINT32_MAX) == EINVAL);
+	for (pin = 0; pin < RP1_GPIO_PINS; pin++)
+		denied += rp1gpioPinWritable(pin) != 0;
+	CHECK(denied == 1);
+	CHECK(RP1GPIO_FAN_PIN == 45);
+
+	CHECK(rp1gpioPinIsHeader(0) && rp1gpioPinIsHeader(27));
+	CHECK(!rp1gpioPinIsHeader(28) && !rp1gpioPinIsHeader(45));
 
 	CHECK(rp1gpioPinCaps(17) == RP1GPIO_CAPS);
+	CHECK(rp1gpioPinCaps(28) == RP1GPIO_CAPS);
+	CHECK(rp1gpioPinCaps(53) == RP1GPIO_CAPS);
 	CHECK(rp1gpioPinCaps(45) == 0);
 	CHECK(rp1gpioPinCaps(54) == 0);
 }
@@ -96,6 +112,13 @@ testFlagsCheck(void)
 	CHECK(rp1gpioFlagsCheck(17, RP1GPIO_FLAG_OUTPUT | 0x04) == EINVAL);
 	/* Pin errors come first. */
 	CHECK(rp1gpioFlagsCheck(45, RP1GPIO_FLAG_INPUT) == EPERM);
+	CHECK(rp1gpioFlagsCheck(45, RP1GPIO_FLAG_OUTPUT) == EPERM);
+	/* Banks 1 and 2: the same flags as bank 0. */
+	CHECK(rp1gpioFlagsCheck(28, RP1GPIO_FLAG_OUTPUT) == 0);
+	CHECK(rp1gpioFlagsCheck(53, RP1GPIO_FLAG_INPUT |
+	    RP1GPIO_FLAG_PULLUP) == 0);
+	CHECK(rp1gpioFlagsCheck(40, RP1GPIO_FLAG_INPUT |
+	    RP1GPIO_FLAG_OUTPUT) == EINVAL);
 	CHECK(rp1gpioFlagsCheck(54, RP1GPIO_FLAG_INPUT) == EINVAL);
 }
 
@@ -200,7 +223,7 @@ testFuncName(void)
 	CHECK(rp1gpioFuncName(45, 0) == NULL);
 	CHECK(rp1gpioFuncName(45, 31) == NULL);
 	/* Every pin names SYS_RIO[n] at a5 and PROC_RIO[n] at a6. */
-	for (pin = 0; pin < RP1GPIO_WRITABLE_PINS; pin++) {
+	for (pin = 0; pin < RP1GPIO_HEADER_PINS; pin++) {
 		char want[24];
 
 		snprintf(want, sizeof(want), "SYS_RIO[%u]", (unsigned)pin);
@@ -229,7 +252,9 @@ testFuncCheck(void)
 	CHECK(rp1gpioFuncCheck(5, 9) == EINVAL);
 	CHECK(rp1gpioFuncCheck(5, UINT32_MAX) == EINVAL);
 	/* Banks 1 and 2 (the fan pin GPIO45), and pins that do not exist. */
+	/* Banks 1 and 2 have no functions here: EPERM, 54 does not exist. */
 	CHECK(rp1gpioFuncCheck(28, 5) == EPERM);
+	CHECK(rp1gpioFuncCheck(44, 0) == EPERM);
 	CHECK(rp1gpioFuncCheck(45, 0) == EPERM);
 	CHECK(rp1gpioFuncCheck(53, 5) == EPERM);
 	CHECK(rp1gpioFuncCheck(54, 5) == EINVAL);

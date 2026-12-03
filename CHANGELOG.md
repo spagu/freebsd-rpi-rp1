@@ -7,7 +7,9 @@ All notable changes to this project will be documented in this file.
 ### Added
 - Repository created.
 - `rp1` bus module: attaches below the ACPI container `\_SB_.RP1B`, takes the window base from `PBAR`, checks the chip identifier, publishes `dev.rp1.N.chipid` and `dev.rp1.N.base`, creates the `gpio` child with its nine register ranges. Reads RP1 registers only. Not yet run on a board.
-- `rp1gpio` module: the 54 RP1 GPIO pins as a `gpio(4)` controller without interrupts; only bank 0 (GPIO 0-27, the 40-pin header) can be changed, banks 1 and 2 are read only while `rp1fan` drives GPIO 45. Not yet run on a board.
+- `rp1gpio` module: the 54 RP1 GPIO pins as a `gpio(4)` controller without interrupts; bank 0 (GPIO 0-27, the 40-pin header) can be changed; banks 1 and 2 were read only while `rp1fan` drives GPIO 45 (superseded below). Not yet run on a board.
+- `rp1gpio`: writes on banks 1 and 2 (GPIO28 to 53) through `gpio(4)` (`setflags`, `set`, `toggle`, capabilities); `setflags` with IN or OUT selects FUNCSEL 5. GPIO45, the fan pin, is refused with `EPERM`, reports no capabilities and is never written or restored. Pin function and edge counting stay on bank 0; `rp1gpioPinFunc` returns `EPERM` for GPIO28 and above and `EINVAL` for a missing pin. Host tests only; not run on a board.
+- `rp1gpio`: optional `led(4)` device `/dev/led/gpio<N>` on the pin named by the loader tunable `hw.rp1gpio.led.pin` (default -1, none); the pin is set low as an output at attach and restored at detach. GPIO45 and pins above 53 are refused with a message and the module still loads. `gpioled(4)` is not used: on arm64 GENERIC it attaches only to a device tree node. Active high and GPIO44 as the power LED are unverified. Host tests only; not run on a board.
 - `driver/include/rp1_bus.h`: the contract between `rp1` and the function modules, version 1.
 - Host tests for `rp1_logic.c` and `rp1gpio_logic.c` (100% of lines), `make coverage` gate at 98% per file.
 - `tools/buildcheck.sh` and `make buildcheck`: syntax check of the kernel files against FreeBSD 15.1 headers with clang or Docker.
@@ -49,6 +51,7 @@ All notable changes to this project will be documented in this file.
 - `rp1iic`: no interrupt (`rp1` without `PINT`) no longer fails the attach; transfers poll.
 - `rp1spi`: a block that reads all ones is refused at attach.
 - `rp1ClockStart` would have refused PWM1 with `EBUSY` while `rp1fan` runs it: the chip sets CTRL bit 28 on a running generator, which the match now leaves out.
+- `rp1gpio`: the restore at detach works per bank; the pin mask used to be applied to every bank's registers. Banks 1 and 2 could not be written yet, so nothing changed on a pin. Pins are restored in an order that never drives a level the firmware had not set (OE clear then OUT for a saved OE of 0, OUT then OE set for 1; pad, then CTRL; CTRL before RIO when the saved CTRL has OEOVER or OUTOVER). Host tests only.
 - Interrupt teardown: a barrier so no filter runs while a vector is removed.
 - `rp1spi`: a transfer in a no-sleep context returns `EBUSY` instead of sleeping.
 - `rp1spi`: frame count overflow.
