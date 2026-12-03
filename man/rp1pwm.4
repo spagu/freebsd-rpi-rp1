@@ -82,11 +82,11 @@ Another kernel module may hold an instance through
 the instance cannot detach while it is held.
 .Sh SYSCTL VARIABLES
 .Bl -tag -width indent
-.It Va dev.rp1pwm.%d.clock_hz
+.It Va dev.pwm.%d.clock_hz
 Clock rate used for the conversion, in Hz.
-.It Va dev.rp1pwm.%d.clock_known
+.It Va dev.pwm.%d.clock_known
 0 when the rate could not be read and 50 MHz is assumed.
-.It Va dev.rp1pwm.%d.instance
+.It Va dev.pwm.%d.instance
 The PWM block, 0 or 1.
 .El
 .Sh SEE ALSO

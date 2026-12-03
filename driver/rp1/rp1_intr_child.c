@@ -156,12 +156,17 @@ rp1TeardownIntr(device_t dev, device_t child, struct resource *irq,
 	if (vec == NULL || vec->ie == NULL)
 		return (EINVAL);
 	sx_xlock(&sc->intrLock);
-	if (vec->handlers == 1)
-		rp1IntrVectorOff(sc, vec->vector);
+	/*
+	 * Off and drained first, whatever handlers stay: the event's ithread
+	 * unlinks an ithread handler while the filter may still walk the
+	 * list, which is safe only while nothing dispatches the vector.
+	 */
+	rp1IntrVectorOff(sc, vec->vector);
+	rp1IntrBarrier(sc);
 	error = intr_event_remove_handler(cookie);
 	if (error == 0)
 		vec->handlers--;
-	else if (vec->handlers == 1)
+	if (vec->handlers != 0)
 		rp1IntrVectorOn(sc, vec->vector);
 	sx_xunlock(&sc->intrLock);
 	return (error);

@@ -12,9 +12,33 @@ All notable changes to this project will be documented in this file.
 - Host tests for `rp1_logic.c` and `rp1gpio_logic.c` (100% of lines), `make coverage` gate at 98% per file.
 - `tools/buildcheck.sh` and `make buildcheck`: syntax check of the kernel files against FreeBSD 15.1 headers with clang or Docker.
 - [docs/bus-design.md](docs/bus-design.md), [docs/interrupts.md](docs/interrupts.md), [docs/gpio.md](docs/gpio.md), [docs/clocks.md](docs/clocks.md), [docs/freebsd.md](docs/freebsd.md): phase 0 source research and the design of the bus.
+- `rp1` clocks (phase 2): the clock block is read and decoded; `rp1ClockRate`, `rp1ClockEnable`, `rp1ClockDisable` and `rp1ClockStart` for the function modules; enable and disable are counted; `hw.rp1.clock.*` tunables for values the board has not confirmed. No clock register is written at attach. Not run on a board.
+- `rp1` interrupts, route A (phase 4): one filter on the shared `PINT` line, with per-vector events and `bus_setup_intr` implemented by `rp1` for its children. Not run on a board.
+- `rp1` children table for Ethernet, PWM, I2C, SPI and UARTs, `ofw_bus` methods for `rp1eth`, `rp1ChildSoftc` usable while `rp1` is still attaching; `hw.rp1.pwm1=1` creates the PWM1 child.
+- `rp1gpio` edge counting (phase 4): `dev.gpio.N.pin.J.edge` and `.edges` on bank 0.
+- `rp1gpio` pin function: `dev.gpio.N.pin.J.func` and `.funcname` (FUNCSEL) and `rp1gpioPinFunc()` for other modules.
+- `rp1pwm` (phase 6): PWM0, and PWM1 only with `hw.rp1.pwm1=1`, as `pwmbus(4)` with `pwmc(4)`; the fan channel is left alone on detach.
+- `rp1eth` (phase 5): the stock `cgem(4)` attached through a class that inherits from it and a one-node OF tree lent around attach; refuses to load on kernels with INVARIANTS.
+- `rp1uart` (phase 7): `uart(4)` PL011 class on the UART children.
+- `rp1iic` (phase 7): the unmodified `ig4_iic.c` compiled in; cannot coexist with `ig4.ko`; needs the `dev/ichiic` sources on the build host; `hw.rp1iic.speed`.
+- `rp1spi` (phase 7): DW_apb_ssi controllers as `spibus(4)` with `spigen(4)`; the register map is **[U]** because the datasheet does not print it.
+- Manual pages `rp1gpio(4)`, `rp1pwm(4)`, `rp1eth(4)`, `rp1uart(4)`, `rp1iic(4)`, `rp1spi(4)`.
+- Top `Makefile`: `install` (`KMODDIR`, `MANDIR`), `load`, `unload` (`MODS`), `status`.
+- Host tests for the new logic files: 11 files at 100% of lines.
+- [docs/ethernet.md](docs/ethernet.md), [docs/pwm.md](docs/pwm.md), [docs/uart.md](docs/uart.md), [docs/i2c.md](docs/i2c.md), [docs/spi.md](docs/spi.md).
 
 ### Changed
 - [docs/hardware.md](docs/hardware.md) and [docs/plan.md](docs/plan.md): facts re-sourced to the RP1 datasheet, the UEFI firmware and the FreeBSD tree; the working assumptions carry the outcome of phase 0.
 - [docs/background.md](docs/background.md): what FreeBSD 15.1 GENERIC attaches on a Raspberry Pi 5 and what it leaves without a driver, measured on a board.
 - [docs/hardware.md](docs/hardware.md): what is known about the RP1 chip, each item marked measured, read in a source or unverified.
 - [docs/plan.md](docs/plan.md): modules, their order, constraints, working assumptions.
+- `driver/include/rp1_bus.h`: contract version 3 (2 added children, interrupts and clocks; 3 adds `rp1ClockStart` and `rp1OfwSetDevinfo`).
+- `make buildcheck` also generates `pci_if`, `smbus_if`, `ofw_bus_if` and `miibus_if`; it checks 34 kernel files.
+- [docs/plan.md](docs/plan.md): state, outcomes of the working assumptions (`cgem`: option 1 by class inheritance, option 2 as a FreeBSD patch; `rp1eth` depends on `rp1` only; interrupts route A), phases 2 to 7 written and waiting for the board.
+- `rp1uart` description corrected.
+- README rewritten: module table, build, test and status.
+
+### Fixed
+- Interrupt teardown: a barrier so no filter runs while a vector is removed.
+- `rp1spi`: a transfer in a no-sleep context returns `EBUSY` instead of sleeping.
+- `rp1spi`: frame count overflow.

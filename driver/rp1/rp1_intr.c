@@ -34,6 +34,7 @@
 
 #include <machine/atomic.h>
 #include <machine/bus.h>
+#include <machine/cpu.h>
 #include <machine/resource.h>
 
 #include <contrib/dev/acpica/include/acpi.h>
@@ -55,11 +56,17 @@ rp1IntrFilter(void *arg)
 	struct rp1Vector *vec;
 	uint64_t enabled, pending;
 	uint32_t lo, hi;
+	u_int phase;
 	int v;
 
+	/* Counted before intrEnabled is read: rp1IntrBarrier() waits. */
+	phase = atomic_load_acq_int(&sc->intrPhase);
+	atomic_add_int(&sc->intrActive[phase], 1);
+	atomic_thread_fence_seq_cst();
 	enabled = atomic_load_acq_64(&sc->intrEnabled);
+	pending = 0;
 	if (enabled == 0)
-		return (FILTER_STRAY);
+		goto out;
 	lo = hi = 0;
 	if (!sc->intrCallAll) {
 		lo = bus_read_4(sc->pcieRes, RP1_INTSTATL);
@@ -73,9 +80,41 @@ rp1IntrFilter(void *arg)
 		if (intr_event_handle(vec->ie, NULL) != 0)
 			atomic_add_64(&vec->stray, 1);
 	}
+out:
+	atomic_add_rel_int(&sc->intrActive[phase], -1);
 	/* With callall rp1 cannot tell whether anything was its own. */
 	return (pending == 0 || sc->intrCallAll ? FILTER_STRAY :
 	    FILTER_HANDLED);
+}
+
+/*
+ * The filter's barrier, as intr_event_barrier() in kern_intr.c: drain
+ * the idle generation, switch generations, drain the old one.  After it
+ * no filter run can still dispatch a vector the caller has just cleared
+ * from intrEnabled, so a child's handler may be removed and freed: with
+ * an ithread, intr_event_remove_handler() unlinks it without a barrier
+ * of its own (kern_intr.c:896-907).  Callers hold intrLock.
+ */
+void
+rp1IntrBarrier(struct rp1Softc *sc)
+{
+	u_int phase;
+
+	sx_assert(&sc->intrLock, SA_XLOCKED);
+	/*
+	 * The caller's store to intrEnabled before any count is read: a run
+	 * whose count is missed below then reads the new mask (the filter
+	 * fences between its count and its read the same way).
+	 */
+	atomic_thread_fence_seq_cst();
+	phase = sc->intrPhase;
+	while (atomic_load_acq_int(&sc->intrActive[!phase]) != 0)
+		cpu_spinwait();
+	atomic_store_rel_int(&sc->intrPhase, !phase);
+	atomic_thread_fence_seq_cst();
+	while (atomic_load_acq_int(&sc->intrActive[phase]) != 0)
+		cpu_spinwait();
+	atomic_thread_fence_acq();
 }
 
 /*

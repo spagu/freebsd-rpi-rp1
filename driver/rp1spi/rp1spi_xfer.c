@@ -233,14 +233,20 @@ rp1spiFinish(struct rp1spiSoftc *sc)
 	rp1spiHwQuiesce(sc);
 }
 
-/* Own the controller; sleeps while another transfer runs. */
+/*
+ * Own the controller; sleeps while another transfer runs, or with
+ * noSleep (SPI_FLAG_NO_SLEEP: the caller may be an ithread) says EBUSY.
+ */
 static int
-rp1spiAcquire(struct rp1spiSoftc *sc)
+rp1spiAcquire(struct rp1spiSoftc *sc, bool noSleep)
 {
 
 	mtx_assert(&sc->mtx, MA_OWNED);
-	while (sc->busy && !sc->detaching)
+	while (sc->busy && !sc->detaching) {
+		if (noSleep)
+			return (EBUSY);
 		mtx_sleep(sc, &sc->mtx, 0, "rp1spib", 0);
+	}
 	if (sc->detaching)
 		return (ENXIO);
 	sc->busy = true;
@@ -296,7 +302,7 @@ rp1spiTransfer(device_t dev, device_t child, struct spi_command *cmd)
 		return (error);
 
 	mtx_lock(&sc->mtx);
-	error = rp1spiAcquire(sc);
+	error = rp1spiAcquire(sc, (cmd->flags & SPI_FLAG_NO_SLEEP) != 0);
 	if (error != 0) {
 		mtx_unlock(&sc->mtx);
 		return (error);

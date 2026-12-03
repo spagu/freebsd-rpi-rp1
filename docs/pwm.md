@@ -37,7 +37,7 @@ Trailing-edge mode counts from 0 up to RANGE, then reloads at 0; the output is 1
 
 ## Clock
 
-The PWM circuitry runs from `clk_pwm`, up to 150 MHz; the register interface from `clk_sys` (sections 2.5.5, 3.4.3) **[R]**. Ticks are `ns × rate / 10^9`, rounded to the nearest tick; `channel_get_config` converts back from RANGE and DUTY. The rate is read once at attach and shown as `dev.rp1pwm.N.clock_hz`, with `dev.rp1pwm.N.clock_known` 0 when it is the fallback.
+The PWM circuitry runs from `clk_pwm`, up to 150 MHz; the register interface from `clk_sys` (sections 2.5.5, 3.4.3) **[R]**. Ticks are `ns × rate / 10^9`, rounded to the nearest tick; `channel_get_config` converts back from RANGE and DUTY. The rate is read once at attach and shown as `dev.pwm.N.clock_hz`, with `dev.pwm.N.clock_known` 0 when it is the fallback.
 
 - **PWM0.** `rp1pwm` calls `rp1ClockEnable(RP1_CLK_PWM0)` at attach and `rp1ClockDisable` at detach, then `rp1ClockRate`. Which generator `clk_pwm0` is, is **[U]** ([clocks.md](clocks.md)); until `hw.rp1.clock.pwm0` maps it, `rp1` answers `ENOENT` and `rp1pwm` assumes 50 MHz, the crystal (datasheet 2.5), and says so at attach. That rate is **[U]**; every ns value is wrong by the ratio if it is not. Whether the firmware leaves `clk_pwm0` running is **[U]**; check: `sysctl dev.rp1.0.clock` for a generator next to generator 7 with a non-zero divider.
 - **PWM1.** `rp1pwm` calls `rp1ClockStart(RP1_CLK_PWM1, 6144000)`: `rp1` programs `clk_pwm1` from the crystal with divider 8 + 0x2355/65536 (the words `rp1fan` always wrote **[M]**) and starts it, or leaves it alone when it already runs with exactly those words. `rp1` allows this only with `hw.rp1.pwm1=1` (otherwise `EPERM`), and never stops this generator, so the fan keeps its clock after every unload. If the generator runs with other words, `rp1ClockStart` returns `EBUSY`; `rp1pwm` keeps it and uses its decoded rate.
@@ -58,10 +58,10 @@ Not run; 0 of 7 done.
 
 | # | Step | Expected |
 | --- | --- | --- |
-| 1 | `kldload rp1pwm` (without `hw.rp1.pwm1`) | `rp1pwm0: PWM0, clk_pwm ... Hz`, `pwmbus0`, `pwmc0.0`-`pwmc0.3`; fan unchanged |
+| 1 | `kldload rp1pwm` (without `hw.rp1.pwm1`) | `pwm0: PWM0, clk_pwm ... Hz`, `pwmbus0`, `pwmc0.0`-`pwmc0.3`; fan unchanged |
 | 2 | `pwm -f /dev/pwm/pwmc0.0 -p 1000000 -d 500000 -E` with GPIO12 set to a0 | 1 kHz, 50 % on GPIO12 (logic analyser or loop-back to a `rp1gpio` input); `pwm -f ... ` reads 1000000/500000 back |
 | 3 | `pwm -f /dev/pwm/pwmc0.0 -I` | output inverted |
 | 4 | `kldunload rp1pwm` | channel 0 stops; fan unchanged |
-| 5 | reboot with `hw.rp1.pwm1=1`, `rp1fan` from branch `rp1pwm-client` in `kld_list` | `rp1pwm1: PWM1, clk_pwm 6144003 Hz`, `rp1fan: fan on pwmbusN channel 3`; `dev.rp1.0.clock.7` `0x840`, 8, `0x23550000` |
+| 5 | reboot with `hw.rp1.pwm1=1`, `rp1fan` from branch `rp1pwm-client` in `kld_list` | `pwmN: PWM1, clk_pwm 6144003 Hz`, `rp1fan: fan on pwmbusN channel 3`; `dev.rp1.0.clock.7` `0x840`, 8, `0x23550000` |
 | 6 | `hw.rp1fan.manual` 255, 125, 75, 0 | `hw.rp1fan.rpm` near 9649, 5995, 3574, 0 (0.1.0's values **[M]**) |
 | 7 | `kldunload rp1pwm` with `rp1fan` loaded; then `kldunload rp1fan rp1pwm rp1` | first refused; then the fan keeps running at full speed after each |

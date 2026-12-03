@@ -1,59 +1,68 @@
 <h1 align="center">freebsd-rpi-rp1</h1>
 
-<p align="center">FreeBSD drivers for the RP1 I/O chip of the Raspberry Pi 5: GPIO, Ethernet, I2C, SPI, PWM, UARTs. <b>Early code, not yet run on a board.</b></p>
+<p align="center">FreeBSD 15.1 loadable modules for the RP1 I/O chip of the Raspberry Pi 5: GPIO, Ethernet, PWM, UARTs, I2C, SPI. <b>Written and host-tested, not run on a board.</b></p>
 
 <p align="center">
-  <img alt="FreeBSD 15.1 arm64" src="https://img.shields.io/badge/FreeBSD-15.1%20arm64-AB2B28?style=flat-square&labelColor=1f2328&logo=freebsd&logoColor=white">
-  <img alt="Raspberry Pi 5 Model B" src="https://img.shields.io/badge/Raspberry%20Pi-5%20Model%20B-C51A4A?style=flat-square&labelColor=1f2328&logo=raspberrypi&logoColor=white">
-  <img alt="Status: written, not run on a board" src="https://img.shields.io/badge/status-not%20run%20on%20a%20board-9A6700?style=flat-square&labelColor=1f2328">
-  <img alt="Host test line coverage 100%" src="https://img.shields.io/badge/host%20tests-100%25%20lines-1A7F37?style=flat-square&labelColor=1f2328">
   <img alt="Licence BSD-2-Clause" src="https://img.shields.io/badge/licence-BSD--2--Clause-6E7781?style=flat-square&labelColor=1f2328">
+  <img alt="FreeBSD 15.1 arm64" src="https://img.shields.io/badge/FreeBSD-15.1%20arm64-AB2B28?style=flat-square&labelColor=1f2328&logo=freebsd&logoColor=white">
+  <img alt="Version 0.1.0-dev, unreleased" src="https://img.shields.io/badge/version-0.1.0--dev%20(unreleased)-6E7781?style=flat-square&labelColor=1f2328">
+  <img alt="Host test line coverage 100%" src="https://img.shields.io/badge/host%20tests-100%25%20lines-1A7F37?style=flat-square&labelColor=1f2328">
+  <img alt="Board: not tested" src="https://img.shields.io/badge/board-not%20tested-9A6700?style=flat-square&labelColor=1f2328">
 </p>
 
-On a Raspberry Pi 5 most of the board's I/O sits behind one chip, RP1. FreeBSD 15.1 GENERIC, started through UEFI firmware, drives two parts of it: the USB controllers and nothing else. The Ethernet port, the 40-pin header (GPIO, I2C, SPI, PWM, UARTs) and the LEDs have no driver.
+On a Raspberry Pi 5 most of the board's I/O sits behind the RP1 chip. FreeBSD 15.1 GENERIC, started through UEFI firmware, drives only its USB controllers. This repository adds the rest as loadable modules for stock GENERIC, with no kernel rebuild: one bus module, `rp1`, that owns the chip, and one module per function on top of it. How the board looks without them: [docs/background.md](docs/background.md).
 
-This repository is to add them as loadable modules for stock GENERIC, with no kernel rebuild: one bus module that owns the chip, and one small module per function on top of it.
+## Modules
 
-## State
+All function modules depend on `rp1` (contract `RP1_BUS_VERSION` 3, one version for the whole repository). Pin functions are set through `rp1gpio`; no module requires it to be loaded.
 
-Two modules are written: `rp1`, the bus, and `rp1gpio`, GPIO without interrupts. Both pass a syntax check against the FreeBSD 15.1 headers and their kernel-independent files pass the host tests. Neither has been built or loaded on a board yet.
+| Module | Gives | Also depends on | Manual | Document |
+| --- | --- | --- | --- | --- |
+| `rp1` | bus: ACPI `\_SB_.RP1B`, chip id, clocks, interrupts over the shared line, child devices | `acpi` | none (see the design) | [bus-design](docs/bus-design.md), [clocks](docs/clocks.md), [interrupts](docs/interrupts.md) |
+| `rp1gpio` | 54 pins as `gpio(4)`, bank 0 writable, edge counting, pin function | `gpiobus` | [rp1gpio(4)](man/rp1gpio.4) | [gpio](docs/gpio.md) |
+| `rp1pwm` | PWM0 (PWM1 with `hw.rp1.pwm1=1`) as `pwmbus(4)` | `pwmbus` | [rp1pwm(4)](man/rp1pwm.4) | [pwm](docs/pwm.md) |
+| `rp1eth` | Ethernet through the stock `cgem(4)`; refuses on kernels with INVARIANTS | none | [rp1eth(4)](man/rp1eth.4) | [ethernet](docs/ethernet.md) |
+| `rp1uart` | header UARTs as `uart(4)` PL011 | none | [rp1uart(4)](man/rp1uart.4) | [uart](docs/uart.md) |
+| `rp1iic` | I2C through the unmodified `ig4_iic.c`; cannot coexist with `ig4.ko`; needs the `dev/ichiic` sources on the build host | none | [rp1iic(4)](man/rp1iic.4) | [i2c](docs/i2c.md) |
+| `rp1spi` | DW_apb_ssi controllers as `spibus(4)`, `spigen(4)`; register map unverified | `spibus` | [rp1spi(4)](man/rp1spi.4) | [spi](docs/spi.md) |
 
-| Function | FreeBSD 15.1 GENERIC on the board | Module |
-| --- | --- | --- |
-| USB 3 and USB 2 | works | none needed |
-| SD card, SDIO | works (not part of RP1) | none needed |
-| Ethernet | no interface | `rp1eth` |
-| GPIO on the 40-pin header | no `/dev/gpioc*` | `rp1gpio`, written, not run |
-| I2C, SPI | no device | `rp1iic`, `rp1spi` |
-| PWM | no device | `rp1pwm` |
-| UARTs on the header | only the debug UART, which is not part of RP1 | `rp1uart` |
+## Build, install, load
 
-How this was measured: [docs/background.md](docs/background.md).
+On FreeBSD 15.1 arm64 with `/usr/src/sys`:
 
-## Documents
+```
+make modules
+make install            # KMODDIR=/boot/modules, MANDIR=/usr/local/share/man/man4
+make load               # rp1, then MODS (default: all); make load MODS="rp1gpio rp1pwm"
+make unload             # reverse order, rp1 last
+make status
+```
 
-- [docs/background.md](docs/background.md): what attaches on the board today and what does not.
-- [docs/hardware.md](docs/hardware.md): the RP1 chip as far as it is known, with the source of each statement.
-- [docs/plan.md](docs/plan.md): modules, order of work, constraints, open questions.
-- [docs/bus-design.md](docs/bus-design.md): how `rp1` attaches and what it gives the function modules.
-- [docs/interrupts.md](docs/interrupts.md), [docs/gpio.md](docs/gpio.md), [docs/clocks.md](docs/clocks.md): RP1 interrupts, pins and clocks.
-- [docs/freebsd.md](docs/freebsd.md): what the FreeBSD 15.1 tree already has for each function.
+Loading changes nothing in the fan's PWM channel; after any unload the fan keeps running (`rp1fan` is separate, see [docs/plan.md](docs/plan.md)).
 
-## Build and test
+## Test
 
 | Command | Needs | Does |
 | --- | --- | --- |
-| `make test` | a C compiler | host tests of `driver/*/*_logic.c` |
-| `make coverage` | a C compiler, gcov | host tests; fails below 98% of lines in a file |
-| `make buildcheck` | clang or Docker, FreeBSD 15.1 sources in `FBSD_SRC` | syntax check of the kernel files for arm64 |
-| `make modules` | FreeBSD 15.1 arm64 with `/usr/src/sys` | builds `driver/rp1/rp1.ko` and `driver/rp1gpio/rp1gpio.ko` |
-| `make load`, `make unload`, `make status` | root on the Pi 5 | loads `rp1` then `rp1gpio`, unloads in reverse, shows `dev.rp1` |
+| `make test` | a C compiler | host tests of the 11 `driver/*/*_logic.c` files |
+| `make coverage` | a C compiler, gcov | the same, fails below 98% of lines in a file (now 100%) |
+| `make buildcheck` | clang or Docker, FreeBSD 15.1 sources in `FBSD_SRC` | syntax check of the 34 kernel files against the 15.1 headers |
 
-Once loaded, `dev.rp1.0.chipid` should read `0x20001927` and `gpioctl -l` should list `GPIO0` to `GPIO53`; only `GPIO0` to `GPIO27` (the 40-pin header) can be changed.
+## Status
+
+Nothing has run on a board: it was unreachable, so every module is "not run on a board" and the statements about registers that no allowed source gives are marked **[U]**. Each document carries its own board procedure:
+
+- [docs/hardware.md](docs/hardware.md), [docs/clocks.md](docs/clocks.md), [docs/interrupts.md](docs/interrupts.md): reads and checks (phase 0a, clocks, C1/C2).
+- [docs/gpio.md](docs/gpio.md): jumper test and edge counting.
+- [docs/ethernet.md](docs/ethernet.md): link, DHCP, transfer, load/unload cycles.
+- [docs/pwm.md](docs/pwm.md), [docs/uart.md](docs/uart.md), [docs/i2c.md](docs/i2c.md), [docs/spi.md](docs/spi.md): per-block checks.
+- [docs/plan.md](docs/plan.md): order of the phases and open questions.
+
+Source marks used everywhere: **[M]** measured, **[R]** read in a named file, **[U]** unverified with the check that settles it.
 
 ## Related
 
-The fan output of the Pi 5 is one PWM channel of RP1. It is driven today by `rp1fan`, a separate module in a separate repository, which maps the registers it needs by itself. [docs/plan.md](docs/plan.md) says how the two are meant to meet.
+`rp1fan` (repository `rpi5-fan`) runs the Pi 5 fan from one RP1 PWM channel and maps its registers itself. A branch there, `rp1pwm-client`, makes it a client of `rp1pwm` (needs `rp1`, `rp1pwm`, `hw.rp1.pwm1=1`); it is unmerged and waits for the owner's decision.
 
 ## Licence
 

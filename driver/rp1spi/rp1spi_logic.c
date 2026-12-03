@@ -144,7 +144,9 @@ rp1spiCheckSizes(uint32_t txCmd, uint32_t rxCmd, uint32_t txData,
 
 	if (txCmd != rxCmd || txData != rxData)
 		return (-1);
-	if ((uint64_t)txCmd + txData == 0)
+	/* The frame count, command plus data, is kept in 32 bits. */
+	if ((uint64_t)txCmd + txData == 0 ||
+	    (uint64_t)txCmd + txData > 0xffffffffu)
 		return (-1);
 	return (0);
 }

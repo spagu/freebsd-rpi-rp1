@@ -95,7 +95,10 @@ uint32_t	rp1spiImr(uint32_t sent, uint32_t total);
  */
 bool		rp1spiLocate(uint32_t cmdSz, uint32_t idx, uint32_t *off);
 
-/* spibus_transfer sizes: command and data have equal tx and rx sizes. */
+/*
+ * spibus_transfer sizes: command and data have equal tx and rx sizes,
+ * not all zero, and their frames together fit 32 bits.  0 or -1.
+ */
 int		rp1spiCheckSizes(uint32_t txCmd, uint32_t rxCmd,
 		    uint32_t txData, uint32_t rxData);
 

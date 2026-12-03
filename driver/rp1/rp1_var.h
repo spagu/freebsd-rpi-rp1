@@ -58,6 +58,8 @@ struct rp1Softc {
 	struct sx	intrLock;	/* setup and teardown */
 	struct mtx	intrSpin;	/* intrEnabled and ENABLE writes */
 	uint64_t	intrEnabled;	/* vectors rp1 enabled */
+	u_int		intrPhase;	/* filter generation, rp1IntrBarrier() */
+	u_int		intrActive[2];	/* filters running, per generation */
 	bool		intrIack;	/* hw.rp1.iack */
 	bool		intrCallAll;	/* hw.rp1.callall */
 	struct rp1Vector vec[RP1_INT_COUNT];
@@ -82,6 +84,12 @@ void	rp1ClkDetach(struct rp1Softc *sc);
 /* Interrupts (rp1_intr.c); detach is safe after any attach. */
 int	rp1IntrAttach(struct rp1Softc *sc);
 void	rp1IntrDetach(struct rp1Softc *sc);
+
+/*
+ * Wait until every run of the filter that may have seen intrEnabled
+ * before the caller changed it has returned (rp1_intr.c); intrLock held.
+ */
+void	rp1IntrBarrier(struct rp1Softc *sc);
 
 /* Vector v on or off in MSIX_CFG and in intrEnabled (rp1_intr_child.c). */
 void	rp1IntrVectorOn(struct rp1Softc *sc, u_int v);

@@ -164,6 +164,9 @@ testSizes(void)
 	CHECK(rp1spiCheckSizes(4, 3, 8, 8) == -1);
 	CHECK(rp1spiCheckSizes(4, 4, 8, 7) == -1);
 	CHECK(rp1spiCheckSizes(0, 0, 0, 0) == -1);
+	/* The frame count must not wrap. */
+	CHECK(rp1spiCheckSizes(1, 1, 0xffffffffu, 0xffffffffu) == -1);
+	CHECK(rp1spiCheckSizes(0, 0, 0xffffffffu, 0xffffffffu) == 0);
 }
 
 static void

@@ -35,11 +35,11 @@ Checks: `SSI_VERSION_ID` is read at attach and a mismatch is printed (`dmesg`); 
 - `spibus_transfer` (`sys/dev/spibus/spibus_if.m`): the transfer is one stream of 8-bit frames, `tx_cmd` then `tx_data`; the received frames fill `rx_cmd` then `rx_data`. tx and rx sizes must be equal (`EINVAL` otherwise), as `spigen` and the other controllers assume. A NULL rx buffer drops the frames, a NULL tx buffer sends zeros.
 - Chip select, mode and maximum clock come from `spibus_get_cs`, `spibus_get_mode`, `spibus_get_clock`. A clock of 0 means 1 MHz. The divider is the smallest even value of at least 2 that does not exceed the request (`rp1spiDivider`); a request below clk / 65534 gives `EINVAL`.
 - Refused with an errno: `SPIBUS_CS_HIGH` (the controller's `ss_n` is active low; a high-active chip needs a GPIO as chip select, not done here) gives `EINVAL`; `SPI_FLAG_KEEP_CS` gives `EOPNOTSUPP` (disabling the block drops `ss_n`). The chip-select delay ivar is not used.
-- Input clock: `rp1ClockRate(RP1_CLK_SYS)`; while rp1 cannot say (`ENOENT`, `ENXIO`, [clocks.md](clocks.md)) the datasheet's typical 200 MHz **[R]** is used, with an attach message and `dev.rp1spi.N.clkFallback=1`. On the board **[U]**: compare the clock on a scope or with the loop-back at a high rate against `clkHz`.
-- FIFO depth is probed at attach: the first value written to TXFTLR that does not read back as written. A result outside 2 to 256 gives 8 and the module continues at that size. **[U]**: shown at attach and in `dev.rp1spi.N.fifoDepth`; the IP databook value for RP1 is not in the repository.
+- Input clock: `rp1ClockRate(RP1_CLK_SYS)`; while rp1 cannot say (`ENOENT`, `ENXIO`, [clocks.md](clocks.md)) the datasheet's typical 200 MHz **[R]** is used, with an attach message and `dev.spi.N.clkFallback=1`. On the board **[U]**: compare the clock on a scope or with the loop-back at a high rate against `clkHz`.
+- FIFO depth is probed at attach: the first value written to TXFTLR that does not read back as written. A result outside 2 to 256 gives 8 and the module continues at that size. **[U]**: shown at attach and in `dev.spi.N.fifoDepth`; the IP databook value for RP1 is not in the repository.
 - FIFO accounting (`rp1spiTxBudget`): every frame sent comes back, so at most `depth` frames are in the two FIFOs together and the receive FIFO cannot overflow.
-- One transfer at a time: `sc->busy` under a mutex, the next caller sleeps. Detach waits for the running transfer and refuses new ones.
-- Interrupt: RP1 vector of the block (rid 0, shareable; [interrupts.md](interrupts.md)), ithread handler. Transmit interrupt at half the FIFO while frames wait, receive interrupt above `min(depth / 2, frames out) - 1` so the last frames always announce themselves, overflow and underflow end the transfer with `EIO`. When `bus_setup_intr` or the allocation fails, or the caller passes `SPI_FLAG_NO_SLEEP`, the transfer polls the FIFOs instead (`dev.rp1spi.N.polled`). C1 for RP1 interrupts is **[U]** ([interrupts.md](interrupts.md)): without it a transfer takes the 10 ms slice below.
+- One transfer at a time: `sc->busy` under a mutex, the next caller sleeps; a caller that passes `SPI_FLAG_NO_SLEEP` (it may be an ithread) gets `EBUSY` instead. Detach waits for the running transfer and refuses new ones.
+- Interrupt: RP1 vector of the block (rid 0, shareable; [interrupts.md](interrupts.md)), ithread handler. Transmit interrupt at half the FIFO while frames wait, receive interrupt above `min(depth / 2, frames out) - 1` so the last frames always announce themselves, overflow and underflow end the transfer with `EIO`. When `bus_setup_intr` or the allocation fails, or the caller passes `SPI_FLAG_NO_SLEEP`, the transfer polls the FIFOs instead (`dev.spi.N.polled`). C1 for RP1 interrupts is **[U]** ([interrupts.md](interrupts.md)): without it a transfer takes the 10 ms slice below.
 - Safety net: while waiting for the interrupt the FIFOs are also served every `hz / 100` ticks, so a missed interrupt, or a receive threshold the block ignores while enabled **[U]**, costs at most 10 ms per slice, not the transfer.
 - Timeout: twice the line time plus 100 ms; `ETIMEDOUT`, the block is stopped and the next transfer starts clean.
 - Frames are 8 bits. With SCPH = 0 (modes 0 and 2) the IP can toggle `ss_n` between frames; SSTE = 0 asks for it to stay low **[U]**. Check: a logic-level view of `ss_n` during a multi-byte transfer in mode 0; if it toggles, the 8-bit frame must become a wider frame (DFS_32 up to 32 bits) in a later change.
@@ -64,7 +64,7 @@ Detach after a failed attach is safe: each stop step checks whether its start st
 
 ## sysctls
 
-`dev.rp1spi.N.`: `unit`, `fifoDepth`, `clkHz`, `clkFallback`, `polled`, `transfers`, `failures`, `timeouts`.
+`dev.spi.N.`: `unit`, `fifoDepth`, `clkHz`, `clkFallback`, `polled`, `transfers`, `failures`, `timeouts`.
 
 ## Board test: loop-back
 
@@ -73,7 +73,7 @@ Setup: SPI0 pins muxed (above), jumper GPIO10 (MOSI) to GPIO9 (MISO), `rp1`, `rp
 1. `dmesg`: `SSI_VERSION_ID` line absent (match), FIFO depth printed, polled or interrupt printed.
 2. For each of the sizes 1, 7, 8, 9, 32, 33, 255, 4096 bytes and each mode 0 to 3: send a pseudo-random pattern through `spigen` (`SPIGENIOC_TRANSFER`, tx and rx the same size) and compare. Count: 8 sizes x 4 modes = 32 transfers, 32 of 32 must be identical byte for byte. Then the same 8 sizes in mode 0 through `SPIGENIOC_TRANSFER_MMAP` (data part only): 8 of 8.
 3. Rates: 1, 10, 25 MHz and the highest the input clock gives; 4 x 8 transfers of 4096 bytes, all identical; note the highest rate at which the loop-back holds.
-4. Interrupt versus poll: `dev.rp1spi.0.polled` 0 and 4096 bytes in under 100 ms means the interrupt works; otherwise (C1) polled is expected and `timeouts` stays 0.
+4. Interrupt versus poll: `dev.spi.0.polled` 0 and 4096 bytes in under 100 ms means the interrupt works; otherwise (C1) polled is expected and `timeouts` stays 0.
 5. Chip-select count: with a scope or logic analyser on CS0 and CS1 that only the selected line falls during a transfer.
 6. Stop: `kldunload spigen`, `kldunload rp1spi` 20 of 20 times with the fan still running; `kldload` again and repeat step 2 once.
 7. Refusals: `SPI4`/`SPI7` message in `dmesg`; a child with `cs` 4 on SPI0 gives `EINVAL`.

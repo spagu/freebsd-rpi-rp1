@@ -89,7 +89,6 @@ rp1uartProbe(device_t dev)
 		device_printf(dev, "clk_uart rate unknown (%d), "
 		    "assuming %d Hz\n", error, rclk);
 
-	device_set_descf(dev, "RP1 UART%u (PL011)", unit);
 	error = uart_bus_probe(dev, RP1UART_REGSHIFT, RP1UART_REGIOWIDTH,
 	    rclk, RP1_RID_MEM, 0, 0);
 	if (error != 0)
@@ -98,6 +97,8 @@ rp1uartProbe(device_t dev)
 	/* A system console or debug port at these registers is not ours. */
 	if (uart_bus_sysdev(dev) != 0)
 		return (ENXIO);
+	/* After the class's probe, which sets a description of its own. */
+	device_set_descf(dev, "RP1 UART%u (PL011)", unit);
 	return (BUS_PROBE_DEFAULT);
 }
 
