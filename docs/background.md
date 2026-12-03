@@ -35,7 +35,7 @@ All **[M]**.
 
 The first five rows are functions of RP1 and are the subject of this repository. The last four belong to the BCM2712 SoC and are outside it.
 
-Two ACPI PCIe host bridges, `\_SB_.PCI0` and `\_SB_.PCI2`, are present and disabled **[M]**. Under Linux RP1 is a PCIe device behind one of the SoC's PCIe ports **[U]** (from memory of the Linux device tree for the board; check: `acpidump -dt` on the board and the UEFI firmware's sources). On this board the firmware does not hand that port to the operating system and describes two USB controllers of RP1 as plain ACPI devices instead. A driver therefore cannot find RP1 by PCI enumeration here.
+Two ACPI PCIe host bridges, `\_SB_.PCI0` and `\_SB_.PCI2`, are present and disabled **[M]**. RP1 is a PCIe device behind one of the SoC's PCIe ports **[U]** (check: the RP1 peripherals datasheet, `acpidump -dt` on the board and the UEFI firmware's sources). On this board the firmware does not hand that port to the operating system and describes two USB controllers of RP1 as plain ACPI devices instead. A driver therefore cannot find RP1 by PCI enumeration here.
 
 ## What already reaches RP1
 

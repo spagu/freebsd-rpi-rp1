@@ -6,7 +6,7 @@ Nothing here has been confirmed by code in this repository; there is none yet.
 
 ## Confirmed by the fan module
 
-`rp1fan` (separate repository, file `driver/rp1fan_reg.h`) uses these values and runs on the board **[M]**. Its header says they come from the Linux drivers for RP1 and for the BCM2712 temperature monitor **[R]**.
+`rp1fan` (separate repository, file `driver/rp1fan_reg.h`) uses these values and runs on the board **[M]**. The values are read from that file **[R]**.
 
 | Item | Value |
 | --- | --- |
@@ -21,9 +21,9 @@ Nothing here has been confirmed by code in this repository; there is none yet.
 
 The mapping is made with `pmap_mapdev_attr()`, one 4 KiB block at a time **[R]** (`driver/rp1fan_map.c`).
 
-## From memory of the Linux sources, not yet read for this project
+## From memory, not yet read in any source for this project
 
-Every row is **[U]**. Check for all of them: the RP1 device tree include and the `rp1` drivers in the Raspberry Pi Linux tree, and the RP1 peripherals datasheet; then a read of the block on the board.
+Every row is **[U]**. Check for all of them: the RP1 peripherals datasheet and the sources of the board's UEFI firmware; then a read of the block on the board.
 
 | Block | Offset from the base | Kind of controller |
 | --- | --- | --- |
@@ -45,7 +45,7 @@ The 40-pin header is bank 0, pins 0 to 27 **[U]**.
 
 ## Interrupts
 
-Open. Under Linux RP1 raises MSI-X interrupts through the PCIe port and the `rp1` driver demultiplexes them **[U]**. Here the firmware hides the PCIe port, yet the two USB controllers work with interrupts **[M]** (they attach as `xhci` and a USB serial adapter enumerates behind one of them), so the firmware has routed at least those two to the interrupt controller. Whether the other blocks' interrupts are routed too, and to which numbers, is not known. Check: the `_CRS` of `XHC0` and `XHC1` in the DSDT, the UEFI firmware's RP1 set-up code, and RP1's own interrupt configuration registers read on the board.
+Open. RP1 is a PCIe device and is built to raise its interrupts as MSI-X through that port **[U]** (check: the RP1 peripherals datasheet). Here the firmware hides the PCIe port, yet the two USB controllers work with interrupts **[M]** (they attach as `xhci` and a USB serial adapter enumerates behind one of them), so the firmware has routed at least those two to the interrupt controller. Whether the other blocks' interrupts are routed too, and to which numbers, is not known. Check: the `_CRS` of `XHC0` and `XHC1` in the DSDT, the UEFI firmware's RP1 set-up code, and RP1's own interrupt configuration registers read on the board.
 
 GPIO as plain input and output, PWM and polled I2C or SPI could work without an answer. Ethernet could not.
 

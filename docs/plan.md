@@ -9,7 +9,7 @@ State: no code. The facts behind this plan are in [background.md](background.md)
 - **No kernel rebuild.** Everything is a loadable module for stock GENERIC, started through UEFI firmware.
 - **Native FreeBSD code**, BSD-2-Clause, `style(9)`, no LinuxKPI. Identifiers are camelCase with the module's prefix.
 - **One capability per step.** Each step is built on the board, run there and judged by what the board shows, with a count and a denominator.
-- **Other drivers are read for facts about the chip, not for code.** A register offset or an order of steps is a fact and is quoted with its source. No function is copied or translated line by line.
+- **Linux is left out.** Neither its code nor its sources are used, not even as a reference. Facts about the hardware come from the manufacturers' documents, the board's firmware (its sources and the tables it hands to the system), the FreeBSD tree and measurement on the board.
 - **Existing FreeBSD drivers are attached, not duplicated.** Where the tree has a driver for the controller inside RP1, this project writes the attachment and nothing more.
 - **Unverified statements carry [U]** and the check that would settle them.
 - **Kernel-independent code is split out and tested on the host**, at least 98% line coverage per file.
