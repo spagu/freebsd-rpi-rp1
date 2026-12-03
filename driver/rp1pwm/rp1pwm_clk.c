@@ -51,7 +51,8 @@ rp1pwmClockAttach(struct rp1pwmSoftc *sc)
 	if (error != 0 && error != EBUSY && error != ENOENT)
 		device_printf(sc->dev, "clock not started: %d\n", error);
 	error = rp1ClockRate(sc->dev, clk, &hz);
-	sc->clockHz = rp1pwmRate(error, hz, &sc->clockKnown);
+	sc->clockHz = rp1pwmRate(sc->instance, error, hz,
+	    &sc->clockKnown);
 	if (!sc->clockKnown)
 		device_printf(sc->dev, "clock rate unknown (%d), assuming "
 		    "%ju Hz\n", error, (uintmax_t)sc->clockHz);

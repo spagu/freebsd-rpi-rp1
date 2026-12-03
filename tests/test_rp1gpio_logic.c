@@ -258,8 +258,15 @@ testFuncRegs(void)
 	    RP1GPIO_CTRL_EDGE_LOW;
 	CHECK(rp1gpioCtrlRestore(ctrl, RP1GPIO_CTRL_OUTOVER | 0x1f) ==
 	    (RP1GPIO_CTRL_OUTOVER | 0x1f | RP1GPIO_CTRL_EDGE_LOW));
-	CHECK(rp1gpioPadRestore(RP1GPIO_PAD_IE | RP1GPIO_PAD_PUE, PAD_RESET) ==
-	    (RP1GPIO_PAD_OD | RP1GPIO_PAD_PUE));
+	/* The pulls come back too: setflags changed them. */
+	CHECK(rp1gpioPadRestore(RP1GPIO_PAD_IE | RP1GPIO_PAD_PUE | 0x10u,
+	    PAD_RESET) == (RP1GPIO_PAD_OD | 0x10u));
+	CHECK(rp1gpioPadRestore(RP1GPIO_PAD_IE | RP1GPIO_PAD_PDE, 0x5au) ==
+	    0x48u);
+	/* Only the interrupt mask returns; the latch request and rest stay. */
+	CHECK(rp1gpioCtrlRestoreIrq(RP1GPIO_FUNC_SYS_RIO | 0x00300000u |
+	    RP1GPIO_CTRL_IRQRESET, 0x0010001fu) ==
+	    (RP1GPIO_FUNC_SYS_RIO | RP1GPIO_CTRL_EDGE_LOW));
 }
 
 int

@@ -64,6 +64,32 @@ rp1ethProbe(device_t dev)
 	return (BUS_PROBE_DEFAULT);
 }
 
+/*
+ * cgem attaches even when no PHY answers on MDIO: mii_attach() fails, cgem
+ * prints one warning and the interface has no media and no link state.
+ * The PHY part, its address and its reset line are unverified on this
+ * board, so say what that means and where to look.
+ */
+static void
+rp1ethPhyCheck(device_t dev)
+{
+	device_t *kids;
+	int count, i;
+	bool found;
+
+	if (device_get_children(dev, &kids, &count) != 0)
+		return;
+	found = false;
+	for (i = 0; i < count; i++)
+		if (strcmp(device_get_name(kids[i]), "miibus") == 0)
+			found = true;
+	free(kids, M_TEMP);
+	if (!found)
+		device_printf(dev, "no PHY answered on MDIO; the PHY may be "
+		    "held in reset (reset line unverified), see "
+		    "docs/ethernet.md\n");
+}
+
 static int
 rp1ethAttach(device_t dev)
 {
@@ -95,6 +121,7 @@ rp1ethAttach(device_t dev)
 	rp1ethOfReturn(dev, &of);
 	if (error != 0)
 		goto fail;
+	rp1ethPhyCheck(dev);
 	return (0);
 
 fail:

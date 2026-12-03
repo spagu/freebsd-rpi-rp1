@@ -49,6 +49,11 @@ testTicks(void)
 	    t == 214748365u);
 	/* A rate no clock gives, only to reach the 32-bit limit. */
 	CHECK(rp1pwmNsToTicks(4000000000u, UINT32_MAX, &t) == ERANGE);
+	/* Over 2^32 Hz the 64-bit product could overflow: refused. */
+	t = 99;
+	CHECK(rp1pwmNsToTicks(UINT32_MAX, 1000, &t) == 0);
+	CHECK(rp1pwmNsToTicks((uint64_t)UINT32_MAX + 1, 1000, &t) == EINVAL &&
+	    t != 0);
 	/* The fan's 255-tick period, about 24 kHz. */
 	CHECK(rp1pwmNsToTicks(PWM1_RATE, 41504, &t) == 0 && t == 255);
 
@@ -134,10 +139,17 @@ testRate(void)
 {
 	bool known;
 
-	CHECK(rp1pwmRate(0, PWM1_RATE, &known) == PWM1_RATE && known);
-	CHECK(rp1pwmRate(ENOENT, 0, &known) == RP1PWM_FALLBACK_HZ && !known);
-	CHECK(rp1pwmRate(ENXIO, 5, &known) == RP1PWM_FALLBACK_HZ && !known);
-	CHECK(rp1pwmRate(0, 0, &known) == RP1PWM_FALLBACK_HZ && !known);
+	CHECK(rp1pwmRate(RP1PWM_PWM1, 0, PWM1_RATE, &known) == PWM1_RATE &&
+	    known);
+	CHECK(rp1pwmRate(RP1PWM_PWM0, ENOENT, 0, &known) ==
+	    RP1PWM_FALLBACK_HZ && !known);
+	CHECK(rp1pwmRate(RP1PWM_PWM0, ENXIO, 5, &known) ==
+	    RP1PWM_FALLBACK_HZ && !known);
+	CHECK(rp1pwmRate(RP1PWM_PWM0, 0, 0, &known) == RP1PWM_FALLBACK_HZ &&
+	    !known);
+	/* PWM1 never falls back to the crystal: it is the fan's 6.144 MHz. */
+	CHECK(rp1pwmRate(RP1PWM_PWM1, ENXIO, 0, &known) == RP1PWM_PWM1_HZ &&
+	    !known);
 	CHECK(RP1PWM_FALLBACK_HZ == 50000000u);
 	CHECK(RP1PWM_PWM1_HZ == 6144000u);
 }

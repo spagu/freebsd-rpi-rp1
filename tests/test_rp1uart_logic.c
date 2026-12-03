@@ -33,7 +33,7 @@ testRclk(void)
 	CHECK(fromClock);
 	CHECK(rp1uartRclk(0, 100000000, &fromClock) == 100000000);
 	CHECK(fromClock);
-	CHECK(rp1uartRclk(0, 0x7fffffff, &fromClock) == 0x7fffffff);
+	CHECK(rp1uartRclk(0, 0x1fffffff, &fromClock) == 0x1fffffff);
 	CHECK(fromClock);
 
 	/* No generator, undecodable rate, rate zero or too large: 48 MHz. */
@@ -44,6 +44,9 @@ testRclk(void)
 	CHECK(rp1uartRclk(EINVAL, 0, &fromClock) == RP1UART_RCLK_DEFAULT);
 	CHECK(!fromClock);
 	CHECK(rp1uartRclk(0, 0, &fromClock) == RP1UART_RCLK_DEFAULT);
+	CHECK(!fromClock);
+	CHECK(rp1uartRclk(0, 0x20000000ull, &fromClock) ==
+	    RP1UART_RCLK_DEFAULT);	/* rclk * 4 would overflow an int */
 	CHECK(!fromClock);
 	CHECK(rp1uartRclk(0, 0x80000000ull, &fromClock) ==
 	    RP1UART_RCLK_DEFAULT);

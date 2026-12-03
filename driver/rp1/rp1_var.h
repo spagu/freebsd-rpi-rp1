@@ -136,4 +136,7 @@ int	rp1IntrUnsupported(device_t dev, device_t child, struct resource *irq);
 struct ofw_bus_devinfo;
 const struct ofw_bus_devinfo *rp1OfwGetDevinfo(device_t dev, device_t child);
 
+/* Drop the devinfo lent for a child that is being deleted (rp1_ofw.c). */
+void	rp1OfwForget(device_t child);
+
 #endif /* _RP1_VAR_H_ */

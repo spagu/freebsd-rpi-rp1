@@ -29,7 +29,8 @@ struct rp1gpioSoftc {
 	/* Alternate functions, rp1gpio_func.c: bank 0 as found at attach. */
 	uint32_t		savedCtrl[RP1GPIO_WRITABLE_PINS];
 	uint32_t		savedPad[RP1GPIO_WRITABLE_PINS];
-	uint32_t		funcPins;	/* pins whose function we set */
+	uint32_t		savedOe;	/* RIO OE bits at attach */
+	uint32_t		funcPins;	/* pins whose CTRL or pad we set */
 
 	bool			sysctlReady;
 	struct sysctl_ctx_list	sysctlCtx;	/* freed first in detach */

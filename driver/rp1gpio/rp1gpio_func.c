@@ -20,7 +20,9 @@
  * set.  Banks 1 and 2 (rp1fan's GPIO45) are never touched.
  *
  * gpio(4): setflags with INPUT or OUTPUT selects SYS_RIO again
- * (rp1gpioCtrlForGpio), so gpioctl -c J IN undoes a mux set here.
+ * (rp1gpioCtrlForGpio), so gpioctl -c J IN undoes a mux set here.  It
+ * also marks the pin in funcPins, so detach restores pins changed through
+ * gpioctl too (FUNCSEL, overrides, IE, OD, pulls and the RIO OE bit).
  */
 
 #include <sys/param.h>
@@ -174,6 +176,8 @@ rp1gpioFuncAttach(struct rp1gpioSoftc *sc)
 	int j;
 
 	sc->funcPins = 0;
+	sc->savedOe = bus_read_4(sc->res[RP1_GPIO_RID_RIO], RP1GPIO_RIO_OE) &
+	    ((1u << RP1GPIO_WRITABLE_PINS) - 1);
 	for (j = 0; j < RP1GPIO_WRITABLE_PINS; j++) {
 		sc->savedCtrl[j] = bus_read_4(RP1GPIO_BANK0_CTRL(sc),
 		    RP1GPIO_CTRL(j));
@@ -186,15 +190,21 @@ rp1gpioFuncAttach(struct rp1gpioSoftc *sc)
 void
 rp1gpioFuncDetach(struct rp1gpioSoftc *sc)
 {
-	uint32_t ctrl, pad;
+	struct resource *rio = sc->res[RP1_GPIO_RID_RIO];
+	uint32_t ctrl, pad, mask;
 	int j;
 
-	if (RP1GPIO_BANK0_CTRL(sc) == NULL || RP1GPIO_BANK0_PADS(sc) == NULL)
+	if (RP1GPIO_BANK0_CTRL(sc) == NULL || RP1GPIO_BANK0_PADS(sc) == NULL ||
+	    rio == NULL)
 		return;
 	mtx_lock(&sc->mtx);
 	for (j = 0; j < RP1GPIO_WRITABLE_PINS; j++) {
-		if ((sc->funcPins & (1u << j)) == 0)
+		mask = 1u << j;
+		if ((sc->funcPins & mask) == 0)
 			continue;
+		/* Stop driving first: OE as found, then function, then pad. */
+		bus_write_4(rio, RP1GPIO_RIO_OE + ((sc->savedOe & mask) != 0 ?
+		    RP1GPIO_ALIAS_SET : RP1GPIO_ALIAS_CLR), mask);
 		ctrl = bus_read_4(RP1GPIO_BANK0_CTRL(sc), RP1GPIO_CTRL(j));
 		bus_write_4(RP1GPIO_BANK0_CTRL(sc), RP1GPIO_CTRL(j),
 		    rp1gpioCtrlRestore(ctrl, sc->savedCtrl[j]));

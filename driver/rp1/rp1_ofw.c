@@ -70,3 +70,14 @@ rp1OfwGetDevinfo(device_t dev __unused, device_t child)
 
 	return (child != NULL && child == rp1OfwChild ? rp1OfwInfo : NULL);
 }
+
+/* A deleted child must not stay lent: it would block every other one. */
+void
+rp1OfwForget(device_t child)
+{
+
+	if (rp1OfwChild == child) {
+		rp1OfwChild = NULL;
+		rp1OfwInfo = NULL;
+	}
+}

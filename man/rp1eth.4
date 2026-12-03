@@ -82,6 +82,10 @@ The kernel was built with assertions; installing a device tree after
 boot is not allowed there.
 .It "a device tree is in use that cannot be put back, not attaching"
 A tree is installed but the loader passed none that could be restored.
+.It "no PHY answered on MDIO; the PHY may be held in reset (reset line unverified), see docs/ethernet.md"
+.Xr cgem 4
+attached without a PHY: the interface has no media and no link state.
+The PHY reset line is not driven by this module.
 .It "rp1eth: cgem(4) is not in this kernel"
 The kernel lacks
 .Xr cgem 4 ;

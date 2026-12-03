@@ -9,8 +9,12 @@
 #include "rp1_bus.h"
 #include "rp1uart_logic.h"
 
-/* The largest value of the int that uart_bus_probe() takes as rclk. */
-#define	RP1UART_RCLK_MAX	0x7fffffff
+/*
+ * The largest rclk uart(4) can use: the PL011 class computes
+ * rclk * 4 / baud in an int (uart_dev_pl011.c), so a larger rclk
+ * would overflow and give a wrong divisor.
+ */
+#define	RP1UART_RCLK_MAX	(0x7fffffff / 4)
 
 bool
 rp1uartUnitValid(uint32_t unit)

@@ -93,6 +93,32 @@ rp1iicProgram(struct ig4iic_softc *sc, uint32_t busHz,
 static int	rp1iicDetach(device_t dev);
 
 static int
+rp1iicTrialFilter(void *arg)
+{
+
+	return (FILTER_STRAY);
+}
+
+/*
+ * Whether rp1 takes a handler on the vector.  The core fails its attach
+ * when bus_setup_intr() does (no PINT on rp1), although it also works
+ * without a handler, so this asks first: 0 or the errno of the trial.
+ */
+static int
+rp1iicVectorTrial(struct ig4iic_softc *sc)
+{
+	void *cookie;
+	int error;
+
+	error = bus_setup_intr(sc->dev, sc->intr_res,
+	    INTR_TYPE_MISC | INTR_MPSAFE, rp1iicTrialFilter, NULL, sc,
+	    &cookie);
+	if (error == 0)
+		bus_teardown_intr(sc->dev, sc->intr_res, cookie);
+	return (error);
+}
+
+static int
 rp1iicProbe(device_t dev)
 {
 	uint32_t unit;
@@ -113,7 +139,7 @@ rp1iicAttach(device_t dev)
 	uint64_t hz, clkHz;
 	uint32_t busHz;
 	bool fromClock;
-	int error;
+	int error, trial;
 
 	sc->dev = dev;
 	sc->version = IG4_EMAG;		/* plain DesignWare, no extra registers */
@@ -154,6 +180,7 @@ rp1iicAttach(device_t dev)
 		goto fail;
 	}
 
+	trial = rp1iicVectorTrial(sc);
 	error = rp1iicProgram(sc, busHz, &std, &fast);
 	if (error != 0) {
 		device_printf(dev, "controller does not disable\n");
@@ -164,6 +191,19 @@ rp1iicAttach(device_t dev)
 	/* As ig4_acpi.c: set before, so a failed attach unwinds the core. */
 	sc->platform_attached = true;
 	error = ig4iic_attach(sc);
+	if (error != 0 && trial != 0 && sc->intr_handle == NULL &&
+	    sc->iicbus != NULL && device_is_attached(sc->iicbus)) {
+		/*
+		 * Only the handler failed, as the trial said it would: the
+		 * core attaches its children after a failed bus_setup_intr()
+		 * and before any other failure (ig4_iic.c, ig4iic_attach), so
+		 * an attached iicbus tells the two apart.  Without a handler
+		 * the core waits in 10 ms slices, slow but correct.
+		 */
+		device_printf(dev, "no interrupt (%d); transfers poll\n",
+		    trial);
+		error = 0;
+	}
 	if (error != 0)
 		goto fail;
 	if (bootverbose)

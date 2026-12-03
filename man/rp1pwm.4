@@ -85,7 +85,8 @@ the instance cannot detach while it is held.
 .It Va dev.pwm.%d.clock_hz
 Clock rate used for the conversion, in Hz.
 .It Va dev.pwm.%d.clock_known
-0 when the rate could not be read and 50 MHz is assumed.
+0 when the rate could not be read and a rate is assumed (PWM0: 50 MHz,
+PWM1: the 6.144 MHz it is started at).
 .It Va dev.pwm.%d.instance
 The PWM block, 0 or 1.
 .El

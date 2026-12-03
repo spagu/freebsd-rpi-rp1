@@ -41,7 +41,10 @@
 /* True for a channel number the block has. */
 bool		rp1pwmChanValid(unsigned int chan);
 
-/* ns at hz, rounded to the nearest tick; 0, EINVAL (hz 0) or ERANGE. */
+/*
+ * ns at hz, rounded to the nearest tick; 0, EINVAL (hz 0 or over
+ * UINT32_MAX, where the product could overflow) or ERANGE.
+ */
 int		rp1pwmNsToTicks(uint64_t hz, uint32_t ns, uint32_t *ticks);
 
 /* ticks at hz in ns, rounded, at most UINT32_MAX; 0 when hz is 0. */
@@ -74,8 +77,10 @@ uint32_t	rp1pwmDetachMask(unsigned int instance, uint32_t ours);
 
 /*
  * The rate to work with: hz when rp1 gave it (error 0), otherwise the
- * fallback; *known says which.
+ * fallback of the instance (PWM1: the rate rp1pwm starts it at, PWM0:
+ * the crystal); *known says which.
  */
-uint64_t	rp1pwmRate(int error, uint64_t hz, bool *known);
+uint64_t	rp1pwmRate(unsigned int instance, int error, uint64_t hz,
+		    bool *known);
 
 #endif /* _RP1PWM_LOGIC_H_ */

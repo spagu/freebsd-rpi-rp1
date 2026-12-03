@@ -49,8 +49,11 @@ set to 400000.
 .Pp
 The interrupt of the controller is a vector of
 .Xr rp1 4 .
-If the vector never fires, transfers still complete but wait in slices of
-10 ms.
+If the vector never fires, or
+.Xr rp1 4
+has no interrupt line to hand out (the attach says
+.Dq no interrupt ) ,
+transfers still complete but wait in slices of 10 ms.
 .Pp
 The module cannot be loaded together with
 .Xr ig4 4 :

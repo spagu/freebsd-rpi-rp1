@@ -87,9 +87,11 @@ sysctl dev.gpio.0.pin.15.func=4
 .Pp
 When
 .Nm
-detaches, the function, output overrides, input enable and output disable
-of every pin whose function was set are put back as found at attach, and
-edge counting is stopped.
+detaches, the function, output overrides, input enable, output disable, pulls and
+output enable of every pin whose function or flags were set (through the
+sysctls, the exported functions or gpioctl) are put back as found at
+attach, edge counting is stopped and the interrupt masks go back as the
+firmware left them.
 .Pp
 Other modules select functions through
 .Fn rp1gpioPinFunc

@@ -111,6 +111,8 @@ rp1gpioPinSetflags(device_t dev, uint32_t pin, uint32_t flags)
 	pad = bus_read_4(RP1GPIO_PADS_RES(sc, &p), RP1GPIO_PAD(p.index));
 	bus_write_4(RP1GPIO_PADS_RES(sc, &p), RP1GPIO_PAD(p.index),
 	    rp1gpioPadForFlags(pad, flags));
+	/* Detach puts this pin back as found (rp1gpio_func.c). */
+	sc->funcPins |= p.mask;
 	if ((flags & (GPIO_PIN_INPUT | GPIO_PIN_OUTPUT)) != 0) {
 		bus_write_4(RP1GPIO_RIO_RES(sc, &p), RP1GPIO_RIO_OE +
 		    ((flags & GPIO_PIN_OUTPUT) != 0 ? RP1GPIO_ALIAS_SET :

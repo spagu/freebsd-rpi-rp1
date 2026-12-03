@@ -45,7 +45,7 @@ as
 reports it.
 When
 .Xr rp1 4
-cannot say, the driver assumes 48 MHz and prints a line to that effect;
+cannot say, or says a rate above 536870911 Hz, the driver assumes 48 MHz and prints a line to that effect;
 .Va dev.uart.N.rclk
 shows the value in use.
 .Pp

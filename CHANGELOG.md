@@ -26,6 +26,7 @@ All notable changes to this project will be documented in this file.
 - Top `Makefile`: `install` (`KMODDIR`, `MANDIR`), `load`, `unload` (`MODS`), `status`.
 - Host tests for the new logic files: 11 files at 100% of lines.
 - [docs/ethernet.md](docs/ethernet.md), [docs/pwm.md](docs/pwm.md), [docs/uart.md](docs/uart.md), [docs/i2c.md](docs/i2c.md), [docs/spi.md](docs/spi.md).
+- `rp1eth`: a clear message when no PHY answers on MDIO.
 - `tools/rp1peek`: a read-only module that prints the RP1 registers the firmware leaves set (`sysctl debug.rp1peek.dump`), with host tests for its range table and output.
 - Phase 0a on the board: `PBAR`, `PINT`, the shared interrupt line, the vector registers, the clock generators, the three PLLs, the resets block and the pins of all three banks as the firmware leaves them, written into [docs/hardware.md](docs/hardware.md), [docs/clocks.md](docs/clocks.md), [docs/gpio.md](docs/gpio.md) and [docs/interrupts.md](docs/interrupts.md).
 
@@ -41,6 +42,12 @@ All notable changes to this project will be documented in this file.
 - README rewritten: module table, build, test and status.
 
 ### Fixed
+- `rp1gpio`: a pin changed with `gpioctl -c` kept its new function, direction and pulls after unload; detach now restores OE, CTRL, pad and pulls, and the firmware's IRQMASK bits, which the edge teardown used to clear.
+- `rp1`: a child that borrowed the OF devinfo and was deleted without returning it blocked every later borrower with `EBUSY`; the interrupt-enable mask is published with release semantics, so a filter on another CPU never sees a vector before its event.
+- `rp1pwm`: without a known rate PWM1 assumed 50 MHz instead of the 6144000 Hz it is started at; rates above `UINT32_MAX` are refused; a failed `pwmbus` child fails the attach.
+- `rp1uart`: `rclk` above 536870911 Hz falls back to 48 MHz, since PL011 computes `rclk * 4` in an int.
+- `rp1iic`: no interrupt (`rp1` without `PINT`) no longer fails the attach; transfers poll.
+- `rp1spi`: a block that reads all ones is refused at attach.
 - `rp1ClockStart` would have refused PWM1 with `EBUSY` while `rp1fan` runs it: the chip sets CTRL bit 28 on a running generator, which the match now leaves out.
 - Interrupt teardown: a barrier so no filter runs while a vector is removed.
 - `rp1spi`: a transfer in a no-sleep context returns `EBUSY` instead of sleeping.

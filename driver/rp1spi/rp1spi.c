@@ -177,6 +177,12 @@ rp1spiAttach(device_t dev)
 
 	rp1spiHwQuiesce(sc);
 	version = RP1SPI_READ(sc, RP1SPI_VERSION_REG);
+	if (version == 0xffffffffu) {
+		/* A block that does not answer (clock off, in reset). */
+		device_printf(dev, "registers read all ones; not attached\n");
+		error = ENXIO;
+		goto fail;
+	}
 	if (version != RP1SPI_VERSION_ID)
 		device_printf(dev, "SSI_VERSION_ID %#x, expected %#x\n",
 		    version, RP1SPI_VERSION_ID);

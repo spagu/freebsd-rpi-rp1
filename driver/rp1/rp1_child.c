@@ -130,6 +130,7 @@ rp1ChildDeleted(device_t dev __unused, device_t child)
 {
 	struct rp1Ivar *ivar = device_get_ivars(child);
 
+	rp1OfwForget(child);
 	if (ivar == NULL)
 		return;
 	resource_list_free(&ivar->rl);

@@ -43,7 +43,8 @@ rp1IntrVectorOn(struct rp1Softc *sc, u_int v)
 {
 
 	mtx_lock_spin(&sc->intrSpin);
-	atomic_set_64(&sc->intrEnabled, rp1IntrBit(v));
+	/* Release: the filter that sees the bit also sees vec->ie. */
+	atomic_set_rel_64(&sc->intrEnabled, rp1IntrBit(v));
 	bus_write_4(sc->pcieRes, RP1_PCIE_SET + rp1IntrCfgOff(v),
 	    rp1IntrEnableBits(sc->intrIack));
 	mtx_unlock_spin(&sc->intrSpin);

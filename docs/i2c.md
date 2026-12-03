@@ -40,7 +40,7 @@ Kernel-independent logic is `rp1iic_logic.c` (instance and speed checks, clock f
 
 ## Interrupt
 
-The core needs an interrupt resource and sets up its filter in `ig4iic_attach` (`ig4_iic.c:1062-1074`). `rp1iic` allocates IRQ rid 0 shareable through `rp1`. If the allocation or the setup fails, attach fails and is unwound. If the vector is set up but never fires, the core waits in 10 ms slices and works at about 100 waits per second (`ig4_iic.c:312-319`); transfers are then slow but correct. There is no separate polled mode of the front-end. Whether the vector fires is check C1 of [interrupts.md](interrupts.md), **[U]**.
+The core needs an interrupt resource and sets up its filter in `ig4iic_attach` (`ig4_iic.c:1062-1074`). `rp1iic` allocates IRQ rid 0 shareable through `rp1`. If the allocation fails, attach fails and is unwound. If only the setup fails (for example `rp1` without `PINT`), the core still attaches `iicbus` and returns the error (`ig4_iic.c`, `ig4iic_attach`); `rp1iic` tries the vector once before, and when that trial failed and `iicbus` is attached it keeps the attach and prints "no interrupt (errno); transfers poll". Any other failure of the core leaves `iicbus` unattached and fails the attach. If the vector is set up but never fires, the core waits in 10 ms slices and works at about 100 waits per second (`ig4_iic.c:312-319`); transfers are then slow but correct. There is no separate polled mode of the front-end. Whether the vector fires is check C1 of [interrupts.md](interrupts.md), **[U]**.
 
 ## Attach and detach
 

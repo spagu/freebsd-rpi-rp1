@@ -149,9 +149,18 @@ rp1gpioCtrlRestore(uint32_t ctrl, uint32_t saved)
 uint32_t
 rp1gpioPadRestore(uint32_t pad, uint32_t saved)
 {
-	const uint32_t bits = RP1GPIO_PAD_IE | RP1GPIO_PAD_OD;
+	const uint32_t bits = RP1GPIO_PAD_IE | RP1GPIO_PAD_OD |
+	    RP1GPIO_PAD_PUE | RP1GPIO_PAD_PDE;
 
 	return ((pad & ~bits) | (saved & bits));
+}
+
+uint32_t
+rp1gpioCtrlRestoreIrq(uint32_t ctrl, uint32_t saved)
+{
+
+	return ((ctrl & ~(RP1GPIO_CTRL_IRQMASK | RP1GPIO_CTRL_IRQRESET)) |
+	    (saved & RP1GPIO_CTRL_IRQMASK));
 }
 
 uint32_t

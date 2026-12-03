@@ -83,8 +83,11 @@ rp1pwmAttach(device_t dev)
 		goto fail;
 
 	sc->busdev = device_add_child(dev, "pwmbus", DEVICE_UNIT_ANY);
-	if (sc->busdev == NULL)
+	if (sc->busdev == NULL) {
 		device_printf(dev, "cannot add pwmbus\n");
+		error = ENXIO;
+		goto fail;
+	}
 	device_printf(dev, "PWM%u, clk_pwm %ju Hz%s\n", sc->instance,
 	    (uintmax_t)sc->clockHz, sc->clockKnown ? "" : " (assumed)");
 	bus_attach_children(dev);

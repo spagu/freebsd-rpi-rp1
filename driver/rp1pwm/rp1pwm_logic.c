@@ -30,9 +30,9 @@ rp1pwmNsToTicks(uint64_t hz, uint32_t ns, uint32_t *ticks)
 {
 	uint64_t t;
 
-	if (hz == 0)
-		return (EINVAL);
 	/* ns and hz below 2^32: the product fits in 64 bits. */
+	if (hz == 0 || hz > UINT32_MAX)
+		return (EINVAL);
 	t = ((uint64_t)ns * hz + RP1PWM_NS_PER_SEC / 2) / RP1PWM_NS_PER_SEC;
 	if (t > UINT32_MAX)
 		return (ERANGE);
@@ -106,9 +106,12 @@ rp1pwmDetachMask(unsigned int instance, uint32_t ours)
 }
 
 uint64_t
-rp1pwmRate(int error, uint64_t hz, bool *known)
+rp1pwmRate(unsigned int instance, int error, uint64_t hz, bool *known)
 {
 
 	*known = error == 0 && hz != 0;
-	return (*known ? hz : RP1PWM_FALLBACK_HZ);
+	if (*known)
+		return (hz);
+	return (instance == RP1PWM_PWM1 ? RP1PWM_PWM1_HZ :
+	    RP1PWM_FALLBACK_HZ);
 }

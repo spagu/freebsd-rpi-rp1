@@ -85,6 +85,23 @@ rp1gpioEdgeSet(struct rp1gpioSoftc *sc, int j, int mode)
 	mtx_unlock(&sc->mtx);
 }
 
+/* Detach: pin j off, its interrupt mask back as the firmware left it. */
+static void
+rp1gpioEdgeRestore(struct rp1gpioSoftc *sc, int j)
+{
+	struct resource *res = RP1GPIO_BANK0(sc);
+	uint32_t ctrl, restored;
+
+	if ((sc->edgePins & (1u << j)) != 0)
+		rp1gpioEdgeSet(sc, j, RP1GPIO_EDGE_NONE);
+	mtx_lock(&sc->mtx);
+	ctrl = bus_read_4(res, RP1GPIO_CTRL(j));
+	restored = rp1gpioCtrlRestoreIrq(ctrl, sc->savedCtrl[j]);
+	if (restored != ctrl)
+		bus_write_4(res, RP1GPIO_CTRL(j), restored);
+	mtx_unlock(&sc->mtx);
+}
+
 static int
 rp1gpioSysctlEdge(SYSCTL_HANDLER_ARGS)
 {
@@ -168,17 +185,16 @@ rp1gpioIntrAttach(struct rp1gpioSoftc *sc)
 void
 rp1gpioIntrDetach(struct rp1gpioSoftc *sc)
 {
+	bool attached = sc->sysctlReady;	/* set by rp1gpioIntrAttach */
 	int j;
 
-	if (sc->sysctlReady) {
+	if (attached) {
 		sysctl_ctx_free(&sc->sysctlCtx);
 		sc->sysctlReady = false;
 	}
-	if (RP1GPIO_BANK0(sc) != NULL) {
-		for (j = 0; j < RP1GPIO_WRITABLE_PINS; j++) {
-			if ((sc->edgePins & (1u << j)) != 0)
-				rp1gpioEdgeSet(sc, j, RP1GPIO_EDGE_NONE);
-		}
+	if (attached && RP1GPIO_BANK0(sc) != NULL) {
+		for (j = 0; j < RP1GPIO_WRITABLE_PINS; j++)
+			rp1gpioEdgeRestore(sc, j);
 	}
 	if (sc->intrCookie != NULL) {
 		bus_teardown_intr(sc->dev, sc->irqRes, sc->intrCookie);

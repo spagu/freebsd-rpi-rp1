@@ -95,10 +95,14 @@ uint32_t	rp1gpioPadForFunc(uint32_t pad);
 /*
  * Put back what rp1gpioCtrlForFunc() and rp1gpioPadForFunc() changed
  * (FUNCSEL and the two overrides; IE and OD) from the values saved at
- * attach; every other bit stays as it is now.
+ * attach; every other bit stays as it is now.  The pad restore also
+ * puts the pulls back, since gpio(4) setflags changes them.
  */
 uint32_t	rp1gpioCtrlRestore(uint32_t ctrl, uint32_t saved);
 uint32_t	rp1gpioPadRestore(uint32_t pad, uint32_t saved);
+
+/* Interrupt mask bits of a pin control register put back (edge detach). */
+uint32_t	rp1gpioCtrlRestoreIrq(uint32_t ctrl, uint32_t saved);
 
 /*
  * A pad register for checked flags.  The pulls follow the flags; with a
