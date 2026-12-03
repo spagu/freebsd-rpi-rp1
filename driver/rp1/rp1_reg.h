@@ -60,13 +60,14 @@
 #define	RP1_CLK_GEN_CTRL(g)	(RP1_CLK_GEN_FIRST + RP1_CLK_GEN_STRIDE * (g))
 #define	RP1_CLK_GEN_DIV_INT(g)	(RP1_CLK_GEN_CTRL(g) + 4)
 #define	RP1_CLK_GEN_DIV_FRAC(g)	(RP1_CLK_GEN_CTRL(g) + 8)
-#define	RP1_CLK_GEN_PWM1	7	/* [M]; rp1fan owns it until phase 6 */
+#define	RP1_CLK_GEN_PWM1	7	/* [M]; rp1fan's unless hw.rp1.pwm1=1 */
 #define	RP1_CLK_CTRL_ENABLE	0x00000800u	/* bit 11 [M] */
 #define	RP1_CLK_CTRL_AUXSRC	0x000003e0u	/* [9:5], a reading of 0x40 [U] */
 #define	RP1_CLK_CTRL_AUXSRC_SHIFT 5
 #define	RP1_CLK_AUXSRC_XOSC	2u		/* 0x40 [M] = crystal */
 #define	RP1_CLK_FRAC_SHIFT	16		/* fraction of 65536 in [31:16] [M] */
 #define	RP1_XOSC_HZ		50000000u	/* DS 2.5 */
+#define	RP1_CLK_DIV_INT_MAX	0xffffu		/* width of DIV_INT [U] */
 
 /* GPIO blocks, bank b at the first slot plus b slots (Rp1.h). */
 #define	RP1_IO_BANK0_OFF	0x0d0000

@@ -129,6 +129,7 @@ rp1gpioIntrSysctl(struct rp1gpioSoftc *sc)
 		    "Edges counted: 0 none, 1 rising, 2 falling, 3 both");
 		SYSCTL_ADD_U64(ctx, pinList, OID_AUTO, "edges", CTLFLAG_RD,
 		    &sc->edges[j], 0, "Edges seen");
+		rp1gpioFuncSysctl(sc, pinList, j);
 	}
 }
 

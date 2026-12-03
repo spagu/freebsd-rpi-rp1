@@ -1,0 +1,107 @@
+.\"-
+.\" SPDX-License-Identifier: BSD-2-Clause
+.\"
+.\" Copyright (c) 2026 spagu
+.\"
+.Dd January 1, 2026
+.Dt RP1GPIO 4
+.Os
+.Sh NAME
+.Nm rp1gpio
+.Nd GPIO pins of the RP1 chip, Raspberry Pi 5
+.Sh SYNOPSIS
+To load the driver as a module at boot time, place the following line in
+.Xr loader.conf 5 :
+.Bd -literal -offset indent
+rp1gpio_load="YES"
+.Ed
+.Sh DESCRIPTION
+The
+.Nm
+driver attaches to the
+.Sy gpio
+child of
+.Xr rp1 4
+and is a
+.Xr gpio 4
+controller: it adds a
+.Xr gpiobus 4 ,
+so
+.Xr gpioctl 8
+and
+.Xr gpioc 4
+work on its pins.
+Pins are numbered as the chip numbers them, GPIO0 to GPIO53.
+Only bank 0, GPIO0 to GPIO27, the 40-pin header, can be changed.
+Banks 1 and 2, GPIO28 to GPIO53, are internal to the board and read only:
+setting flags, the function or the output of such a pin fails with
+.Er EPERM .
+.Pp
+Pins support the input, output, pull-up and pull-down flags.
+Setting input or output also selects plain GPIO, function a5
+.Pq Dv SYS_RIO ,
+so
+.Xr gpioctl 8
+.Fl c
+returns a pin to GPIO after a function was selected.
+Pull flags alone leave the function as it is.
+.Sh SYSCTL VARIABLES
+For each bank 0 pin
+.Va J
+of unit
+.Va N
+of the
+.Sy gpio
+device:
+.Bl -tag -width indent
+.It Va dev.gpio.N.pin.J.edge
+Edge counting: 0 none, 1 rising, 2 falling, 3 both.
+Needs the interrupt of
+.Xr rp1 4 ;
+without it, setting a mode other than 0 fails with
+.Er ENXIO .
+The pin has to be an input.
+.It Va dev.gpio.N.pin.J.edges
+Edges counted since attach (read only).
+.It Va dev.gpio.N.pin.J.func
+The selected function, the FUNCSEL number of the chip: 0 to 8 for a0 to a8,
+5 for plain GPIO, 31 for none.
+Writing selects a function: the pad gets its input enabled and its output
+disable cleared, the output overrides are cleared and the function is set.
+Pulls and drive of the pad are kept.
+Functions the chip leaves reserved on that pin, 6 (processor GPIO of RP1)
+and 31 are refused with
+.Er EINVAL .
+.It Va dev.gpio.N.pin.J.funcname
+The chip's name of the current function, for example
+.Dq UART0_TX ,
+.Dq reserved
+for an empty cell of the function table (read only).
+.El
+.Pp
+Example, GPIO14 and GPIO15 to UART0:
+.Bd -literal -offset indent
+sysctl dev.gpio.0.pin.14.func=4
+sysctl dev.gpio.0.pin.15.func=4
+.Ed
+.Pp
+When
+.Nm
+detaches, the function, output overrides, input enable and output disable
+of every pin whose function was set are put back as found at attach, and
+edge counting is stopped.
+.Pp
+Other modules select functions through
+.Fn rp1gpioPinFunc
+and
+.Fn rp1gpioPinGetFunc
+declared in
+.In rp1gpio.h ;
+.Fn rp1gpioDevice
+returns the attached controller.
+.Sh SEE ALSO
+.Xr gpio 4 ,
+.Xr gpiobus 4 ,
+.Xr gpioc 4 ,
+.Xr rp1 4 ,
+.Xr gpioctl 8

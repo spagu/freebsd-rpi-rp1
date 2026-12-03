@@ -37,6 +37,19 @@ FUNCSEL 6 is `PROC_RIO`, which belongs to RP1's own processors; it is not used h
 
 Setting a function: the pad resets with OD = 1 and IE = 0 (Table 21), so set IE and clear OD in the pad, then in CTRL OUTOVER = 0, OEOVER = 0, FUNCSEL = n **[R]** (RP1 datasheet, Tables 8 and 21). Driving a plain GPIO is FUNCSEL = 5, then OE set, then OUT set or cleared.
 
+## Pin function interface (muxing)
+
+`rp1gpio` selects the alternate function of bank 0 pins (GPIO0 to 27) with the register writes of "Setting a function" above **[R]** (RP1 datasheet, Tables 4, 8 and 21); not run on the board. Banks 1 and 2 are never changed, so the fan pin GPIO45 stays as it is.
+
+- Function names are the cells of Table 4 (`driver/rp1gpio/rp1gpio_funcs.h`), a0 to a8 = FUNCSEL 0 to 8. A cell the datasheet leaves empty is reserved and refused (`EINVAL`), as is a6 (`PROC_RIO`, RP1's own processors) and FUNCSEL 31 (no function). a5 is plain GPIO (`SYS_RIO`).
+- Setting a pin: the pad gets IE on and OD off, then CTRL gets OUTOVER = 0, OEOVER = 0 and FUNCSEL = n, under the driver's mutex. Pulls, drive, Schmitt, slew and the interrupt bits are left as they are; a pin that needs a pull (I2C) gets it first with `gpioctl -c J IN PULLUP` (which also selects a5), then the mux write, which keeps the pull **[U]** (check on the board: read the pad before and after).
+- Sysctl, for board tests: `sysctl dev.gpio.N.pin.J.func` reads the FUNCSEL of pin J and writes a new one (`sysctl dev.gpio.0.pin.14.func=4` puts GPIO14 on UART0 TX); `dev.gpio.N.pin.J.funcname` is the datasheet name of the current function, `reserved` for an empty cell, `NULL` for 31. N is the unit of the `gpio` child of `rp1`.
+- Kernel interface for other modules (`driver/include/rp1gpio.h`, `MODULE_DEPEND(mod, rp1gpio, 1, 1, 1)`): `rp1gpioDevice()` returns the attached `rp1gpio` controller found in devclass `gpio` (NULL if none), `rp1gpioPinFunc(dev, pin, funcsel)` sets, `rp1gpioPinGetFunc(dev, pin, &funcsel)` reads.
+- `gpio(4)` stays consistent: `setflags` with INPUT or OUTPUT writes FUNCSEL 5 with the overrides cleared (the same CTRL arithmetic as a function write), so `gpioctl -c J IN` takes a pin back to plain GPIO; pull-only flags leave the function alone.
+- Detach: attach records CTRL and pad of all 28 pins; detach puts FUNCSEL, the two overrides, IE and OD back for each pin whose function was set (other bits stay), after the edge sysctls and counters are stopped.
+
+Board check: `sysctl dev.gpio.0.pin.14.func` reads the firmware's value, write 4 and read `funcname` expecting `UART0_TX`, write 5 and expect `SYS_RIO[14]`, write 0 expecting `PWM0[2]`; write 4 on pin 0 (`reserved`) and 6 and 31 expect `Invalid argument`; unload `rp1gpio` and read the value back equal to the first read; `rp1fan` keeps running throughout.
+
 ## Interrupts and edge counting
 
 Registers of `IO_BANK0` **[R]** (RP1 datasheet, section 3.1.2, Table 6):
@@ -160,3 +173,4 @@ Which pin drives the activity LED "ACT", and whether it is an RP1 pin at all, is
 | Pins 32 and 44 as PHY reset and power LED | the reads in the table above |
 | Fan tach path | read PWM1 + `0x3c` at two fan speeds |
 | Edge counting on bank 0 | the jumper check in "Interrupts and edge counting" |
+| Function write, restore at detach, pulls kept | the check in "Pin function interface" |

@@ -35,7 +35,8 @@ gen=$(mktemp -d "${TMPDIR:-/tmp}/buildcheck.XXXXXX")
 trap 'rm -rf "$gen"' EXIT
 for m in kern/device_if.m kern/bus_if.m dev/acpica/acpi_if.m \
     dev/gpio/gpio_if.m dev/gpio/gpiobus_if.m dev/pwm/pwmbus_if.m \
-    dev/iicbus/iicbus_if.m dev/spibus/spibus_if.m dev/pci/pcib_if.m; do
+    dev/iicbus/iicbus_if.m dev/spibus/spibus_if.m dev/pci/pcib_if.m dev/pci/pci_if.m \
+    dev/smbus/smbus_if.m dev/ofw/ofw_bus_if.m dev/mii/miibus_if.m; do
 	if [ -f "$sys/$m" ]; then
 		(cd "$gen" && awk -f "$sys/tools/makeobjops.awk" "$sys/$m" -h)
 	fi

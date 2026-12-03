@@ -32,6 +32,8 @@
 
 #include <contrib/dev/acpica/include/acpi.h>
 #include <dev/acpica/acpivar.h>
+#include <dev/ofw/ofw_bus.h>
+#include <dev/ofw/ofw_bus_subr.h>
 
 #include "rp1_bus.h"
 #include "rp1_logic.h"
@@ -174,13 +176,19 @@ rp1Detach(device_t dev)
 
 static driver_t rp1Driver;
 
+/*
+ * The softc of the rp1 bus above a child, or NULL.  Children attach from
+ * inside rp1Attach (DS_ATTACHING) after clocks and interrupts are set up,
+ * so that state counts as usable.
+ */
 struct rp1Softc *
 rp1ChildSoftc(device_t child)
 {
 	device_t bus;
 
 	if (child == NULL || (bus = device_get_parent(child)) == NULL ||
-	    device_get_driver(bus) != &rp1Driver || !device_is_attached(bus))
+	    device_get_driver(bus) != &rp1Driver ||
+	    device_get_state(bus) < DS_ATTACHING)
 		return (NULL);
 	return (device_get_softc(bus));
 }
@@ -208,6 +216,14 @@ static device_method_t rp1Methods[] = {
 	DEVMETHOD(bus_bind_intr,	rp1BindIntr),
 	DEVMETHOD(bus_suspend_intr,	rp1IntrUnsupported),
 	DEVMETHOD(bus_resume_intr,	rp1IntrUnsupported),
+
+	/* -1 and NULL for every child but one lent a devinfo (rp1_ofw.c). */
+	DEVMETHOD(ofw_bus_get_devinfo,	rp1OfwGetDevinfo),
+	DEVMETHOD(ofw_bus_get_compat,	ofw_bus_gen_get_compat),
+	DEVMETHOD(ofw_bus_get_model,	ofw_bus_gen_get_model),
+	DEVMETHOD(ofw_bus_get_name,	ofw_bus_gen_get_name),
+	DEVMETHOD(ofw_bus_get_node,	ofw_bus_gen_get_node),
+	DEVMETHOD(ofw_bus_get_type,	ofw_bus_gen_get_type),
 
 	DEVMETHOD_END
 };

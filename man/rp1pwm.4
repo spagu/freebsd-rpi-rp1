@@ -1,0 +1,105 @@
+.\"-
+.\" SPDX-License-Identifier: BSD-2-Clause
+.\"
+.\" Copyright (c) 2026 spagu
+.\"
+.\" Redistribution and use in source and binary forms, with or without
+.\" modification, are permitted provided that the following conditions
+.\" are met:
+.\" 1. Redistributions of source code must retain the above copyright
+.\"    notice, this list of conditions and the following disclaimer.
+.\" 2. Redistributions in binary form must reproduce the above copyright
+.\"    notice, this list of conditions and the following disclaimer in the
+.\"    documentation and/or other materials provided with the distribution.
+.\"
+.\" THIS SOFTWARE IS PROVIDED BY THE AUTHOR AND CONTRIBUTORS ``AS IS'' AND
+.\" ANY EXPRESS OR IMPLIED WARRANTIES, INCLUDING, BUT NOT LIMITED TO, THE
+.\" IMPLIED WARRANTIES OF MERCHANTABILITY AND FITNESS FOR A PARTICULAR PURPOSE
+.\" ARE DISCLAIMED.  IN NO EVENT SHALL THE AUTHOR OR CONTRIBUTORS BE LIABLE
+.\" FOR ANY DIRECT, INDIRECT, INCIDENTAL, SPECIAL, EXEMPLARY, OR CONSEQUENTIAL
+.\" DAMAGES (INCLUDING, BUT NOT LIMITED TO, PROCUREMENT OF SUBSTITUTE GOODS
+.\" OR SERVICES; LOSS OF USE, DATA, OR PROFITS; OR BUSINESS INTERRUPTION)
+.\" HOWEVER CAUSED AND ON ANY THEORY OF LIABILITY, WHETHER IN CONTRACT, STRICT
+.\" LIABILITY, OR TORT (INCLUDING NEGLIGENCE OR OTHERWISE) ARISING IN ANY WAY
+.\" OUT OF THE USE OF THIS SOFTWARE, EVEN IF ADVISED OF THE POSSIBILITY OF
+.\" SUCH DAMAGE.
+.\"
+.Dd January 1, 2026
+.Dt RP1PWM 4 arm64
+.Os
+.Sh NAME
+.Nm rp1pwm
+.Nd PWM controllers of the Raspberry Pi 5 RP1 chip
+.Sh SYNOPSIS
+To load the driver as a module at boot, place the following line in
+.Xr loader.conf 5 :
+.Bd -literal -offset indent
+rp1pwm_load="YES"
+.Ed
+.Pp
+To hand the second block, PWM1, to the driver:
+.Bd -literal -offset indent
+hw.rp1.pwm1="1"
+.Ed
+.Sh DESCRIPTION
+The
+.Nm
+driver provides
+.Xr pwm 9
+controllers for the two PWM blocks of the RP1 chip.
+It attaches to the
+.Cm pwm
+children of the
+.Nm rp1
+bus.
+Each controller has four channels and adds a
+.Nm pwmbus ,
+which creates one
+.Xr pwmc 4
+device per channel,
+.Pa /dev/pwm/pwmc Ns Ar X Ns Pa \&. Ns Ar Y .
+.Pp
+Period and duty are given in nanoseconds and converted to ticks of the
+block's clock, rounded to the nearest tick.
+The only flag is inverted polarity.
+Channels run in trailing-edge mark-space mode.
+.Pp
+Instance 0 is PWM0, whose channels 0 to 3 reach GPIO 12 to 15
+.Pq function a0
+and channels 2 and 3 also GPIO 18 and 19
+.Pq function a3 .
+The driver does not select pin functions; that must be done first.
+Instance 1 is PWM1, whose channel 3 drives the fan.
+It exists only with
+.Va hw.rp1.pwm1
+set to 1; the driver then starts the PWM1 clock at 6.144 MHz and never
+stops it, and on detach leaves channel 3 running.
+.Pp
+Attaching writes no PWM register.
+Detaching stops the channels the driver turned on, except PWM1 channel 3.
+Another kernel module may hold an instance through
+.Fn rp1pwmAcquire ;
+the instance cannot detach while it is held.
+.Sh SYSCTL VARIABLES
+.Bl -tag -width indent
+.It Va dev.rp1pwm.%d.clock_hz
+Clock rate used for the conversion, in Hz.
+.It Va dev.rp1pwm.%d.clock_known
+0 when the rate could not be read and 50 MHz is assumed.
+.It Va dev.rp1pwm.%d.instance
+The PWM block, 0 or 1.
+.El
+.Sh SEE ALSO
+.Xr pwmc 4 ,
+.Xr loader.conf 5 ,
+.Xr pwm 8
+.Sh CAVEATS
+The rate of the PWM0 clock is not known until its clock generator is
+mapped with the
+.Va hw.rp1.clock.pwm0
+tunable of
+.Nm rp1 ;
+until then 50 MHz is assumed.
+Whether a period lasts RANGE or RANGE + 1 ticks has not been measured.
+.Sh BUGS
+Not yet run on hardware.

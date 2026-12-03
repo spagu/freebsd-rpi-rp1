@@ -97,15 +97,13 @@ int
 rp1ChildrenAdd(struct rp1Softc *sc)
 {
 	const struct rp1ChildDesc *d;
-	bool pwm1;
 	u_int i;
 	int error;
 
-	pwm1 = false;
-	TUNABLE_BOOL_FETCH("hw.rp1.pwm1", &pwm1);
+	/* sc->pwm1 is hw.rp1.pwm1, read by rp1ClkAttach(). */
 	error = 0;
 	for (i = 0; (d = rp1ChildDescGet(i)) != NULL && error == 0; i++) {
-		if (rp1ChildWanted(d, pwm1))
+		if (rp1ChildWanted(d, sc->pwm1))
 			error = rp1ChildAdd(sc, d);
 	}
 	return (error);

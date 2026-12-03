@@ -26,9 +26,9 @@ No firmware change, no device tree, no address compiled into the module. A base 
 
 `rp1` allocates its own blocks with `bus_alloc_resource(SYS_RES_MEMORY)` at explicit ranges; the request travels up to `nexus` (`sys/dev/acpica/acpi.c:1490-1564`) **[R]**. Children's memory uses the same route: `rp1` fills a `resource_list` per child with absolute ranges and passes `bus_alloc_resource` on with `bus_generic_rl_alloc_resource`; the parent's `rman` refuses overlaps. Interrupts are different: a child's `SYS_RES_IRQ` is an RP1 vector, not a GIC line, so `rp1` keeps an `rman` of its own for vectors 0 to 60 (`driver/rp1/rp1_res.c`), one owner per vector, and activating a vector only marks it active.
 
-## The contract, version 2
+## The contract, version 3
 
-[driver/include/rp1_bus.h](../driver/include/rp1_bus.h) is the contract; `RP1_BUS_VERSION` is 2. Every module states `MODULE_DEPEND(<module>, rp1, RP1_BUS_VERSION, RP1_BUS_VERSION, RP1_BUS_VERSION)`, so a module from another version refuses to load, and `rp1` cannot be unloaded while a child module is loaded.
+[driver/include/rp1_bus.h](../driver/include/rp1_bus.h) is the contract; `RP1_BUS_VERSION` is 3 (2 plus `rp1ClockStart` and `rp1OfwSetDevinfo`). Every module states `MODULE_DEPEND(<module>, rp1, RP1_BUS_VERSION, RP1_BUS_VERSION, RP1_BUS_VERSION)`, so a module from another version refuses to load, and `rp1` cannot be unloaded while a child module is loaded.
 
 ### Children
 
@@ -59,7 +59,7 @@ int	rp1ClockEnable(device_t child, u_int clock);
 int	rp1ClockDisable(device_t child, u_int clock);
 ```
 
-`child` is the caller's own device; `clock` is `RP1_CLK_SYS`, `RP1_CLK_UART`, `RP1_CLK_PWM0` or `RP1_CLK_PWM1`. Errors: `EINVAL` (not a child of `rp1`, unknown id, disable without enable), `ENOENT` (no generator known for the id), `ENXIO` (rate not decodable: unknown source or divider 0), `EPERM` (`clk_sys`, and `clk_pwm1` while `rp1fan` owns it). Enable and disable count users per generator; the last disable stops a generator only if `rp1` started it. Only `RP1_CLK_PWM1` has a generator by default; the others are mapped by tunables once the board dump has identified them ([clocks.md](clocks.md)). Until then a child that gets `ENOENT` or `ENXIO` uses the datasheet's typical rate and says so in its attach message.
+`child` is the caller's own device; `clock` is `RP1_CLK_SYS`, `RP1_CLK_UART`, `RP1_CLK_PWM0` or `RP1_CLK_PWM1`. Errors: `EINVAL` (not a child of `rp1`, unknown id, disable without enable), `ENOENT` (no generator known for the id), `ENXIO` (rate not decodable: unknown source or divider 0), `EPERM` (`clk_sys`, and `clk_pwm1` unless `hw.rp1.pwm1=1`). Enable and disable count users per generator; the last disable stops a generator only if `rp1` started it. `rp1ClockStart(child, clock, hz)` (added in phase 6, additive, contract still 2) sets a stopped generator to hz from the crystal and starts it for good; `rp1pwm` uses it for `clk_pwm1` ([clocks.md](clocks.md), [pwm.md](pwm.md)). Only `RP1_CLK_PWM1` has a generator by default; the others are mapped by tunables once the board dump has identified them ([clocks.md](clocks.md)). Until then a child that gets `ENOENT` or `ENXIO` uses the datasheet's typical rate and says so in its attach message.
 
 These are plain functions exported by `rp1.ko`, not a kobj interface (`rp1_if.m`). The kernel linker resolves a module's undefined symbols against the modules it depends on, which `MODULE_DEPEND` on `rp1` already makes every child do. A kobj interface would add a generated `rp1_if.c` and `rp1_if.h` to every module's build; its only gain, a bus in between overriding the method, does not exist here, because every caller is a direct child of `rp1`. Interrupts and the instance number use standard bus methods, which need no new interface either.
 
@@ -117,7 +117,7 @@ Each stop step is safe after a start that failed half way: `attach` calls `detac
 | Path | Holds |
 | --- | --- |
 | `driver/include/rp1_bus.h` | the contract: version, child names, resource ids, interrupt numbers, clock ids, exported functions |
-| `driver/rp1/` | the bus module: `rp1.c` device methods, `rp1_clk.c` clocks, `rp1_intr.c` interrupt line and filter, `rp1_intr_child.c` child handlers, `rp1_res.c` vector resources, `rp1_child.c` children, `rp1_sysctl.c` sysctls; kernel-independent parts in `rp1_logic.c`, `rp1_clk_logic.c`, `rp1_intr_logic.c`, `rp1_child_logic.c` |
+| `driver/rp1/` | the bus module: `rp1.c` device methods, `rp1_clk.c` clocks, `rp1_intr.c` interrupt line and filter, `rp1_intr_child.c` child handlers, `rp1_res.c` vector resources, `rp1_child.c` children, `rp1_sysctl.c` sysctls, `rp1_ofw.c` the Open Firmware devinfo `rp1eth` lends for `cgem` ([ethernet.md](ethernet.md)); kernel-independent parts in `rp1_logic.c`, `rp1_clk_logic.c`, `rp1_intr_logic.c`, `rp1_child_logic.c` |
 | `driver/rp1gpio/` | the GPIO module; `rp1gpio_logic.c` holds the kernel-independent parts |
 | `tests/` | host tests of every `*_logic.c`, 98% line coverage per file at least |
 | `tools/buildcheck.sh` | syntax check of the kernel files against FreeBSD 15.1 headers, without a FreeBSD host |

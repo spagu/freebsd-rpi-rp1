@@ -1,0 +1,119 @@
+# Ethernet: the `rp1eth` module
+
+How RP1's Ethernet MAC is driven on stock GENERIC 15.1 without a kernel rebuild. Marks as in [hardware.md](hardware.md): **[M]** measured, **[R]** read in the named source, **[U]** unverified with the check that settles it. `sys/...` is the FreeBSD releng/15.1 tree, `edk2:` the Pi 5 UEFI firmware tree, `DS` the RP1 Peripherals datasheet. Nothing here has run on the board.
+
+## Result
+
+`rp1eth` lets the kernel's own `cgem(4)` drive the MAC on the `cgem` child of `rp1` (memory rid 0 MAC at `0x100000`, rid 1 `eth_cfg` at `0x104000`, vector 6). It uses the OF-node workaround, option 1 of [freebsd.md](freebsd.md). No line of `cgem` is copied. The clean route, a FreeBSD patch, is described under "Upstream route" below.
+
+## Why `cgem` does not attach by itself
+
+- `cgem` registers only on `simplebus` (`sys/dev/cadence/if_cgem.c:2002`) and all its functions are static (`:1716-2006`) **[R]**.
+- Its probe needs `ofw_bus_status_okay` and a match in its compatible table (`:1716-1726`). `ofw_bus_is_compatible` takes the string from the parent's `ofw_bus_get_compat`, but its length from `OF_getproplen(node, "compatible")` on the global Open Firmware layer (`sys/dev/ofw/ofw_bus_subr.c:265-280`) **[R]**. So a parent that only answers the `ofw_bus` methods is not enough: a node must exist in an installed OF tree.
+- The table has no plain Cadence entry, only SoC ones (`if_cgem.c:105-113`) **[R]**.
+
+## Design
+
+`rp1eth` registers, on the `rp1` bus, a driver class named `cgem` whose base class is the kernel's `cgem` driver. It finds that driver at load in the `simplebus` device class (`devclass_get_drivers`, `sys/kern/subr_bus.c:1084`), sets it as base class and copies its softc size, before `DRIVER_MODULE` adds the class to `rp1` (the chained handler runs first, `subr_bus.c:5281-5290`) **[R]**. Every `cgem` method is inherited through kobj (MII access, link changes, ioctl paths); `rp1eth` has its own `probe` and wraps `attach` and `detach`, calling `cgem`'s through `kobj_lookup_method` on the base class (`sys/kern/subr_kobj.c:215`; the same call is used in `sys/dev/sdhci/sdhci.c:1007`) **[R]**. `miibus` attaches under it as under any `cgem` (`if_cgem.c:2003`), and the PHYs attach synchronously inside `cgem`'s attach (`sys/dev/mii/mii.c:524-529`) **[R]**.
+
+The registration is `DRIVER_MODULE_ORDERED(..., SI_ORDER_ANY)`, so when both are loaded at boot `rp1eth` runs after `cgem`'s registration (`SI_ORDER_MIDDLE`); preloaded modules' SYSINITs are merged into the kernel's sorted list (`sys/kern/init_main.c:212`, `sys/kern/kern_linker.c:1839`) **[R]**. Without `cgem` in the kernel the module loads and its probe declines.
+
+### What `rp1` gained
+
+One additive change, in a new file `driver/rp1/rp1_ofw.c`: `rp1` answers the `ofw_bus` methods (`get_devinfo` plus the generic `get_compat`, `get_model`, `get_name`, `get_node`, `get_type`), and exports `rp1OfwSetDevinfo(child, obd)` (declared in `rp1_bus.h`). For every child no module has lent a devinfo, `get_node` stays -1 and the others NULL, exactly as without the methods, so `ofw_pwmbus`, `ofw_gpiobus` and the other OF front ends keep declining (`sys/dev/pwm/ofw_pwmbus.c:107`) **[R]**. `rp1` keeps only a pointer; there is one RP1, so one lent devinfo at a time.
+
+### Rejected: `devclass_set_parent(rp1 -> simplebus)`
+
+That makes every `simplebus` driver a candidate for every `rp1` child (`device_probe_child` walks the parent chain, `subr_bus.c:1697`; drivers are filtered only by the child's class name, `:1649-1655`) **[R]**: the FDT drivers named `gpio`, `uart` or `spi` would probe `rp1gpio`'s, `rp1uart`'s and `rp1spi`'s children, and `ofw_bus_status_okay` passes on a NULL devinfo (`ofw_bus_subr.c:189-197`). Their compatible checks would most likely decline, but that is a property of dozens of drivers, not of this project. The parent link is also global and not counted, so an unload would have to know nobody else set it. Registering one class on `rp1` touches nothing else and `devclass_delete_driver` undoes it (`subr_bus.c:853-886`).
+
+## The Open Firmware tree
+
+Does FreeBSD see a firmware device tree in an ACPI boot? The kernel installs a tree only if the loader passed one (`sys/arm64/arm64/machdep.c:609-639`, the only `OF_init` caller on arm64) **[R]**, and keeps ACPI as bus method when both exist (`:684-688`). The Pi 5 firmware installs a device tree only in system table mode "Device Tree" or "Both"; the default is ACPI (`edk2:Platform/RaspberryPi/RPi5/RPi5.dsc:484-488`, `edk2:Platform/RaspberryPi/Drivers/FdtDxe/FdtDxe.c:458-462`) **[R]**. Whether the loader adds a blob of its own in ACPI mode is **[U]**; check: `sysctl -N hw.fdt.dtb` (registered only when a tree was installed at boot, `sys/dev/ofw/ofw_fdt.c:127,150`). Even in mode "Both" the firmware's tree has no node `cgem` would match, so it is no help.
+
+So `rp1eth` builds its own blob (`rp1eth_fdt.c`, 164 bytes): an unnamed root with one node `ethernet`, `compatible = "cdns,zynqmp-gem"` and `phy-mode` (default `rgmii-id`). No `reg`, `interrupts` or `clocks`: `cgem` takes memory rid 0 and IRQ rid 0 as bus resources from `rp1` (`if_cgem.c:1795-1807`) **[R]**. The compatible picks `HWQUIRK_NEEDNULLQS` only, which parks the extra priority queues `DESIGN_CFG6` reports and does nothing when there are none (`if_cgem.c:383-401`) **[R]**; RP1's queue count is **[U]**. The blob passes `fdt_check_header`, `fdt_path_offset` and `fdt_node_check_compatible` of `sys/contrib/libfdt` on the host **[M]** (host only).
+
+The tree is lent only around `cgem`'s attach, under the bus topology lock:
+
+| Route | When | Lend | Take back |
+| --- | --- | --- | --- |
+| FRESH | no tree in use (`OF_peer(0) == 0`) | `OF_install(OFW_FDT)`, `OF_init(blob)` | `OF_install(NULL)`, the documented uninstall (`sys/dev/ofw/openfirm.c:212-215`) |
+| SWAP | the loader's tree is in use | `OF_init(blob)` | `OF_init` of the loader's blob, found as `try_load_dtb` finds it (`MODINFOMD_DTBP` in the preload metadata) |
+| NODTB | a tree is in use, no loader blob | refuse, `ENXIO` | - |
+| KASSERT | `debug.kassert` exists | refuse, `EOPNOTSUPP` | - |
+
+Consequences, each **[R]**:
+
+- `OF_init` after boot violates `KASSERT(kobj_mutex_inited == 0)` in `kobj_class_compile_static` and `kobj_init_static` (`sys/kern/subr_kobj.c:166,320`). GENERIC on a release branch has no `INVARIANTS` (`sys/arm64/conf/GENERIC` includes no `std.debug`), so the assertion is compiled out; a kernel with KASSERT support registers `debug.kassert` (`sys/kern/kern_shutdown.c:724-747`) and `rp1eth` refuses there.
+- On the FRESH route the first compile assigns the `ofw_if` method ids without the kobj lock (`subr_kobj.c:112-115`). A concurrent first compile of another class could take the same id; `kldload` is serialised, so only a class compiled outside a load could race.
+- `OF_init` also counts a reference on the OF class each time (`subr_kobj.c:172`); a counter only, nothing is allocated.
+- During the window every `OF_*` caller sees the lent tree. Newbus is held by the topology lock; the remaining reader in an ACPI boot is `/dev/openfirm` (`sys/dev/ofw/openfirmio.c:285`, root only). On the SWAP route a phandle someone took from the loader's tree is meaningless during the window. The `xref` list built at boot (`openfirm.c:145-152`) still holds loader-tree entries; the lent node has no `phandle`, so it is never looked up.
+- `ofw_fdt_init` copies `model`, `compatible` and `serial-number` of the root only when present (`ofw_fdt.c:153-205`); the lent root has none, so `hw.fdt.*` keeps the loader's values.
+- After FRESH, `ofw_fdt.c`'s private `fdtp` still points at the blob in `rp1eth.ko` (`ofw_fdt.c:109,164`). With no OF implementation installed nothing reads it; it dangles after `kldunload`.
+- `cgem`, `miibus` and the PHY drivers read OF only in probe and attach (`if_cgem.c:1719-1792`, `sys/dev/mii/mii_fdt.c:183-216`). A PHY driver module loaded later finds `get_node` = -1 and takes its non-OF path or declines; `devctl detach cgem0; devctl attach cgem0` runs `rp1eth`'s attach again and lends the tree again.
+- `cgem` asks for clocks by name and finds none (`sys/dev/clk/clk.c:1554-1563`); it prints "could not retrieve pclk/hclk" and goes on (`if_cgem.c:1753-1766`). Without clocks it does not retune the transmit clock on a speed change (`:1474-1506`); RP1 does that itself (below).
+
+## The `eth_cfg` wrapper
+
+Registers **[R]** (DS Tables 133-144); `eth_cfg` has SET and CLR aliases (DS Table 132, section 2.4). `rp1eth` maps rid 1, prints CONTROL, STATUS, CLKGEN and INTE as found, and changes only:
+
+| Register | Bit | Reset | `rp1eth` | Why |
+| --- | --- | --- | --- | --- |
+| CONTROL | 4 `MEM_PD` | 0 | cleared if set | memory power down; the packet buffers are needed |
+| CLKGEN | 6 `KILL` | 0 | cleared if set, before `ENABLE` | an asynchronous stop of the RGMII transmit clock |
+| CLKGEN | 7 `ENABLE` | 1 | set if clear | the transmit clock must run |
+| CLKGEN | 9 `TXCLKDELEN` | 0 | only with `hw.rp1eth.txclkdelay` 0 or 1 | transmit clock delay; who adds the RGMII delays is **[U]** |
+| INTE | 0 `ETHERNET` | 0 | set if clear | "Top-level IP interrupt" (Table 142) |
+
+CLKGEN speed comes from the MAC unless `SPEED_OVERRIDE_EN` is set (Table 139), so the transmit clock follows the link speed without `cgem`'s clock calls; `rp1eth` leaves the override as found. Whether RP1 vector 6 is the wrapper's INTS output (so INTE bit 0 is required) or the MAC's line directly is **[U]**: the datasheet does not say; the wrapper's INTR/INTE/INTS layout is the one RP1 blocks use for their interrupt output (PWM, IO_BANK). Setting it is harmless in the other case. Detach writes the exact inverse through the same aliases, `ENABLE` before `KILL`.
+
+## Clocks, MAC address, PHY, DMA
+
+- **Clocks.** Which `clocks_main` generator feeds the MAC's bus and time-stamp clocks is **[U]** ([clocks.md](clocks.md)); the contract has no clock id for them, so `rp1eth` enables none and relies on the firmware having left them running. Check: `sysctl dev.rp1.0.clock` with the link up.
+- **MAC address.** `cgem` takes the first non-zero `SPEC_ADDR` pair, otherwise a random `62:73:64:xx:xx:xx` and prints "no mac address found" (`if_cgem.c:244-290`). The firmware gets the board's address from the VideoCore mailbox (`edk2:Platform/RaspberryPi/Drivers/RpiFirmwareDxe/RpiFirmwareDxe.c:322-356`) but hands it on only in a device tree and only for Pi models before 5 (`FdtDxe.c:520-534`); the ACPI tables carry none **[R]**. Whether anything before the OS writes `SPEC_ADDR` is **[U]**; check: the attach message. A fixed address: `ifconfig_cgem0="ether xx:xx:xx:xx:xx:xx ..."`; `cgem_init` writes the interface address to `SPEC_ADDR` (`if_cgem.c:1128-1130`).
+- **PHY.** `cgem` probes every MDIO address (`MII_PHY_ANY`, `if_cgem.c:1841-1843`); the part is **[U]**. Its reset is thought to be GPIO32 **[U]** ([gpio.md](gpio.md)); `rp1eth` does not drive it and does not depend on `rp1gpio`. If no PHY attaches, read bank 1 entry 4 as in [gpio.md](gpio.md) before driving anything.
+- **DMA.** `cgem` uses `bus_get_dma_tag`, which `rp1` passes up unchanged. RP1's masters see host memory at the same address through its direct-mapped PCIe outbound space (DS Table 1, `0x00_0000_0000`, 512 GiB) and the firmware's inbound window maps PCIe 0 to CPU 0 for 64 GiB **[R]** ([hardware.md](hardware.md)), so CPU physical addresses are DMA addresses for all Pi 5 memory **[U]** until a transfer is checked.
+
+## Start and stop
+
+| Start (`attach`) | Mirrored stop |
+| --- | --- |
+| tunables read, `phy_mode` checked | - |
+| map `eth_cfg` (rid 1), apply the plan | `detach` and every failed attach: inverse plan, release rid 1 |
+| lend OF tree and devinfo | taken back right after `cgem`'s attach, success or not |
+| `cgem`'s attach (MAC, `miibus`, PHY, interrupt) | `cgem`'s detach, first in `detach`; its error stops the unload |
+
+At `kldunload`, `devclass_delete_driver` detaches `cgem0` through `rp1eth`'s detach (`subr_bus.c:853-886`). `rp1` cannot unload first (`MODULE_DEPEND`).
+
+## Tunables
+
+| Name | Default | Meaning |
+| --- | --- | --- |
+| `hw.rp1eth.phy_mode` | `rgmii-id` | `phy-mode` of the node: `rgmii`, `rgmii-id`, `rgmii-rxid`, `rgmii-txid`; `cgem` acts only on SGMII, some PHY drivers read it through `mii_fdt` |
+| `hw.rp1eth.txclkdelay` | -1 | CLKGEN `TXCLKDELEN`: -1 as found, 0 off, 1 on |
+
+## Upstream route
+
+Option 2 of [freebsd.md](freebsd.md): split `if_cgem.c` into a core with exported `cgem_attach_common`/`cgem_detach_common` and front ends (`if_cgem_fdt.c` as today; others from a bus without OF), the way `ig4` and `dwc` are split. A front end in `rp1eth` would then pass the quirks, the PHY connection type and an optional MAC address directly, and the OF borrowing, `rp1_ofw.c` and `rp1OfwSetDevinfo` would go. It needs a change to the base system and review there; until it is in a release, this module is the route.
+
+## Board test
+
+Order: `rp1`, then `rp1eth`; fan module loaded throughout.
+
+1. `kldload rp1eth`; dmesg shows the `eth_cfg` line, `cgem0` and a PHY on `miibus0`. Record the four register values and the PHY id (`devinfo -rv`).
+2. Link: `ifconfig cgem0 up`; media and `STATUS` agree at 1000, 100 and 10 Mbit (force with `ifconfig cgem0 media`).
+3. Address from DHCP; transfer a file of at least 100 MiB both ways and compare SHA-256: 2 of 2.
+4. `sysctl dev.rp1.0.intr` counter of vector 6 rises with traffic; if not, repeat with INTE bit 0 noted from step 1.
+5. 20 of 20 `kldunload rp1eth; kldload rp1eth` cycles with a DHCP lease each time; after each unload `eth_cfg` reads as in step 1 and the fan keeps running.
+
+## Open points
+
+| Point | Check |
+| --- | --- |
+| loader blob in ACPI mode | `sysctl -N hw.fdt.dtb` |
+| vector 6 needs INTE bit 0 | board test step 4 |
+| RGMII delays | link and transfer with `phy_mode`/`txclkdelay` combinations; PHY delay registers over MDIO |
+| PHY part and address | `devinfo -rv` |
+| priority queue count | `DESIGN_CFG6` (`0x294`) bits 1-15 |
+| MAC address before the OS | attach message |
+| MAC clocks running | `dev.rp1.0.clock` dump |
+| DMA above 4 GiB | transfer on a board with more than 4 GiB |

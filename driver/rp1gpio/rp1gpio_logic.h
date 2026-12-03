@@ -65,6 +65,42 @@ int		rp1gpioFlagsCheck(uint32_t pin, uint32_t flags);
 uint32_t	rp1gpioCtrlForGpio(uint32_t ctrl);
 
 /*
+ * Alternate functions of bank 0 pins (RP1 datasheet table 4).  FUNCSEL
+ * a0 to a8 are 0 to 8; the reset value 0x1f is "NULL", no function.
+ */
+#define	RP1GPIO_FUNC_NULL	0x1fu
+
+/*
+ * The datasheet's name of function funcsel on pin ("SPI0_SCLK"), "NULL"
+ * for 0x1f, NULL for a pin outside bank 0 or a reserved function.
+ */
+const char	*rp1gpioFuncName(uint32_t pin, uint32_t funcsel);
+
+/*
+ * 0 when funcsel may be selected on pin: EINVAL for a pin that does not
+ * exist, a funcsel that is not a0 to a8 or has no name on that pin, and
+ * a6 (PROC_RIO belongs to RP1's own processors); EPERM for banks 1 and 2.
+ */
+int		rp1gpioFuncCheck(uint32_t pin, uint32_t funcsel);
+
+/* The FUNCSEL field of a pin control register. */
+uint32_t	rp1gpioFuncOf(uint32_t ctrl);
+
+/* A pin control register with FUNCSEL set and the overrides cleared. */
+uint32_t	rp1gpioCtrlForFunc(uint32_t ctrl, uint32_t funcsel);
+
+/* A pad register readable and driven by its function: IE set, OD clear. */
+uint32_t	rp1gpioPadForFunc(uint32_t pad);
+
+/*
+ * Put back what rp1gpioCtrlForFunc() and rp1gpioPadForFunc() changed
+ * (FUNCSEL and the two overrides; IE and OD) from the values saved at
+ * attach; every other bit stays as it is now.
+ */
+uint32_t	rp1gpioCtrlRestore(uint32_t ctrl, uint32_t saved);
+uint32_t	rp1gpioPadRestore(uint32_t pad, uint32_t saved);
+
+/*
  * A pad register for checked flags.  The pulls follow the flags; with a
  * direction in the flags the pad also gets its input enabled and its
  * output no longer disabled, the state a SYS_RIO pin needs.

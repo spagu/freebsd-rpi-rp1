@@ -8,9 +8,11 @@
  * Clocks of the rp1 bus: the clocks_main block, the map from contract
  * clock id to generator, and the functions children call (rp1_bus.h).
  * rp1 reads every generator and writes only the enable bit, through
- * the block's SET and CLR aliases, of generators a child asks for; it
- * never writes clk_pwm1 (rp1fan's) or clk_sys.  The rate arithmetic is
- * in rp1_clk_logic.c, the sysctls in rp1_sysctl.c.  docs/clocks.md.
+ * the block's SET and CLR aliases, of generators a child asks for, and
+ * the whole generator only in rp1ClockStart(); it never writes clk_sys,
+ * nor clk_pwm1 unless hw.rp1.pwm1=1 hands PWM1 to rp1pwm.  The rate
+ * arithmetic is in rp1_clk_logic.c, the sysctls in rp1_sysctl.c.
+ * docs/clocks.md.
  *
  * Why plain exported functions rather than a kobj interface: see
  * docs/bus-design.md, "Clocks and resets".
@@ -46,6 +48,8 @@ rp1ClkAttach(struct rp1Softc *sc)
 	int gen, i;
 
 	mtx_init(&sc->clkMtx, "rp1clk", NULL, MTX_DEF);
+	sc->pwm1 = false;
+	TUNABLE_BOOL_FETCH("hw.rp1.pwm1", &sc->pwm1);
 	rp1ClkMapDefault(sc->clkMap);
 	for (i = 0; i < RP1_CLK_COUNT; i++) {
 		if (rp1ClkTunable[i] == NULL)
@@ -128,7 +132,7 @@ rp1ClockEnable(device_t child, u_int clock)
 
 	error = rp1ClkLookup(child, clock, &sc, &gen);
 	if (error == 0)
-		error = rp1ClkSwitchable(sc->clkMap, gen);
+		error = rp1ClkSwitchable(sc->clkMap, gen, sc->pwm1);
 	if (error != 0)
 		return (error);
 	mtx_lock(&sc->clkMtx);
@@ -149,7 +153,7 @@ rp1ClockDisable(device_t child, u_int clock)
 
 	error = rp1ClkLookup(child, clock, &sc, &gen);
 	if (error == 0)
-		error = rp1ClkSwitchable(sc->clkMap, gen);
+		error = rp1ClkSwitchable(sc->clkMap, gen, sc->pwm1);
 	if (error != 0)
 		return (error);
 	mtx_lock(&sc->clkMtx);
@@ -157,6 +161,43 @@ rp1ClockDisable(device_t child, u_int clock)
 	if (error == 0 && clear)
 		bus_write_4(sc->clkRes, RP1_ALIAS_CLR + RP1_CLK_GEN_CTRL(gen),
 		    RP1_CLK_CTRL_ENABLE);
+	mtx_unlock(&sc->clkMtx);
+	return (error);
+}
+
+/*
+ * Not counted, and never stopped by rp1: clk_pwm1 drives the fan, which
+ * must keep running after every module is unloaded.
+ */
+int
+rp1ClockStart(device_t child, u_int clock, uint64_t hz)
+{
+	struct rp1Softc *sc;
+	uint32_t cur[3], want[3];
+	bool write;
+	int error, gen;
+
+	error = rp1ClkLookup(child, clock, &sc, &gen);
+	if (error == 0)
+		error = rp1ClkSwitchable(sc->clkMap, gen, sc->pwm1);
+	if (error == 0)
+		error = rp1ClkDivider(RP1_XOSC_HZ, hz, &want[1], &want[2]);
+	if (error != 0)
+		return (error);
+	want[0] = RP1_CLK_AUXSRC_XOSC << RP1_CLK_CTRL_AUXSRC_SHIFT;
+	mtx_lock(&sc->clkMtx);
+	cur[0] = bus_read_4(sc->clkRes, RP1_CLK_GEN_CTRL(gen));
+	cur[1] = bus_read_4(sc->clkRes, RP1_CLK_GEN_DIV_INT(gen));
+	cur[2] = bus_read_4(sc->clkRes, RP1_CLK_GEN_DIV_FRAC(gen));
+	error = rp1ClkStartStep(cur, want, &write);
+	if (write) {
+		/* rp1fan's order [M]: source, stopped; dividers; enable. */
+		bus_write_4(sc->clkRes, RP1_CLK_GEN_CTRL(gen), want[0]);
+		bus_write_4(sc->clkRes, RP1_CLK_GEN_DIV_INT(gen), want[1]);
+		bus_write_4(sc->clkRes, RP1_CLK_GEN_DIV_FRAC(gen), want[2]);
+		bus_write_4(sc->clkRes, RP1_CLK_GEN_CTRL(gen),
+		    want[0] | RP1_CLK_CTRL_ENABLE);
+	}
 	mtx_unlock(&sc->clkMtx);
 	return (error);
 }

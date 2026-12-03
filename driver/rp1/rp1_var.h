@@ -43,6 +43,7 @@ struct rp1Softc {
 	struct resource	*clkRes;	/* clocks_main */
 	struct mtx	clkMtx;		/* clkUse */
 	int		clkMap[RP1_CLK_COUNT];	/* clock id -> generator */
+	bool		pwm1;		/* hw.rp1.pwm1: PWM1 is rp1pwm's */
 	struct rp1ClkUse clkUse[RP1_CLK_GEN_COUNT];
 
 	/* Interrupts (rp1_intr.c, rp1_res.c). */
@@ -119,5 +120,12 @@ int	rp1DescribeIntr(device_t dev, device_t child, struct resource *irq,
 int	rp1BindIntr(device_t dev, device_t child, struct resource *irq,
 	    int cpu);
 int	rp1IntrUnsupported(device_t dev, device_t child, struct resource *irq);
+
+/*
+ * ofw_bus_get_devinfo (rp1_ofw.c): the devinfo a module lent for its
+ * child with rp1OfwSetDevinfo(), NULL for every other child.
+ */
+struct ofw_bus_devinfo;
+const struct ofw_bus_devinfo *rp1OfwGetDevinfo(device_t dev, device_t child);
 
 #endif /* _RP1_VAR_H_ */

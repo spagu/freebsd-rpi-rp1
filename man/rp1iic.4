@@ -1,0 +1,93 @@
+.\"-
+.\" SPDX-License-Identifier: BSD-2-Clause
+.\"
+.\" Copyright (c) 2026 spagu
+.\"
+.Dd January 1, 2026
+.Dt RP1IIC 4
+.Os
+.Sh NAME
+.Nm rp1iic
+.Nd I2C controllers of the RP1 chip, Raspberry Pi 5
+.Sh SYNOPSIS
+To load the driver as a module at boot time, place the following line in
+.Xr loader.conf 5 :
+.Bd -literal -offset indent
+rp1iic_load="YES"
+hw.rp1iic.speed="100000"
+.Ed
+.Sh DESCRIPTION
+The
+.Nm
+driver attaches to the
+.Sy ig4iic
+children of
+.Xr rp1 4
+and drives the seven Synopsys DesignWare I2C masters of RP1 with the
+core of
+.Xr ig4 4 ,
+which is built into the module.
+Each controller has an
+.Xr iicbus 4
+child, so
+.Xr iic 4
+gives
+.Pa /dev/iicN
+and
+.Xr i2c 8
+can scan and use the bus.
+.Pp
+The SCL timing is computed for the rate of RP1's
+.Dv clk_sys
+as
+.Xr rp1 4
+reports it, or 200 MHz when it cannot say, and written to the controller
+before the core takes it over.
+The bus speed is 100 kHz, or 400 kHz with the tunable
+.Va hw.rp1iic.speed
+set to 400000.
+.Pp
+The interrupt of the controller is a vector of
+.Xr rp1 4 .
+If the vector never fires, transfers still complete but wait in slices of
+10 ms.
+.Pp
+The module cannot be loaded together with
+.Xr ig4 4 :
+both contain the same core.
+Unload
+.Pa ig4.ko
+first.
+.Pp
+The pins are not configured by this driver: their I2C function, pull-ups
+and pad settings must be in place before the bus carries data.
+I2C1 is on GPIO2 and GPIO3, header pins 3 and 5.
+.Sh SYSCTL VARIABLES
+.Bl -tag -width indent
+.It Va hw.rp1iic.speed
+Bus speed in Hz, 100000 or 400000.
+Loader tunable, read-only.
+.It Va debug.ig4_timings
+Reads 3 while the module is loaded: the core keeps the timing written by
+the driver.
+.El
+.Sh SEE ALSO
+.Xr ig4 4 ,
+.Xr iic 4 ,
+.Xr iicbus 4 ,
+.Xr rp1 4 ,
+.Xr rp1gpio 4 ,
+.Xr i2c 8
+.Sh HISTORY
+The
+.Nm
+driver first appeared in version 0.1.0 of the rp1 drivers.
+.Sh BUGS
+Building the module needs
+.Pa sys/dev/ichiic
+in the kernel source tree.
+The rate of
+.Dv clk_sys ,
+the interrupt path and the register layout are not yet checked on the board;
+the design is in
+.Pa docs/i2c.md .

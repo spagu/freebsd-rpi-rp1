@@ -11,7 +11,8 @@
  * count edges.
  *
  * This file holds newbus and the module; the gpio methods are in
- * rp1gpio_pin.c, edge counting in rp1gpio_intr.c, the register
+ * rp1gpio_pin.c, edge counting in rp1gpio_intr.c, alternate functions
+ * (pin muxing) in rp1gpio_func.c, the register
  * arithmetic in rp1gpio_logic.c.
  */
 
@@ -85,6 +86,7 @@ rp1gpioAttach(device_t dev)
 		}
 	}
 
+	rp1gpioFuncAttach(sc);
 	rp1gpioIntrAttach(sc);
 
 	sc->busdev = gpiobus_add_bus(dev);
@@ -115,8 +117,10 @@ rp1gpioDetach(device_t dev)
 			return (error);
 		sc->busdev = NULL;
 	}
-	if (mtx_initialized(&sc->mtx))
+	if (mtx_initialized(&sc->mtx)) {
 		rp1gpioIntrDetach(sc);
+		rp1gpioFuncDetach(sc);
+	}
 	bus_release_resources(dev, rp1gpioSpec, sc->res);
 	if (mtx_initialized(&sc->mtx))
 		mtx_destroy(&sc->mtx);

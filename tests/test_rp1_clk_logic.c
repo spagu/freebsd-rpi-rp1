@@ -83,11 +83,66 @@ testSwitchable(void)
 	int map[RP1_CLK_COUNT];
 
 	rp1ClkMapDefault(map);
-	CHECK(rp1ClkSwitchable(map, RP1_CLK_GEN_PWM1) == EPERM);
-	CHECK(rp1ClkSwitchable(map, 0) == 0);
+	/* clk_pwm1 only when hw.rp1.pwm1=1 hands PWM1 to rp1pwm. */
+	CHECK(rp1ClkSwitchable(map, RP1_CLK_GEN_PWM1, false) == EPERM);
+	CHECK(rp1ClkSwitchable(map, RP1_CLK_GEN_PWM1, true) == 0);
+	CHECK(rp1ClkSwitchable(map, 0, false) == 0);
 	map[RP1_CLK_SYS] = 0;
-	CHECK(rp1ClkSwitchable(map, 0) == EPERM);
-	CHECK(rp1ClkSwitchable(map, 3) == 0);
+	CHECK(rp1ClkSwitchable(map, 0, false) == EPERM);
+	CHECK(rp1ClkSwitchable(map, 0, true) == EPERM);
+	CHECK(rp1ClkSwitchable(map, 3, false) == 0);
+	/* clk_sys mapped onto generator 7 by mistake stays refused. */
+	map[RP1_CLK_SYS] = RP1_CLK_GEN_PWM1;
+	CHECK(rp1ClkSwitchable(map, RP1_CLK_GEN_PWM1, true) == EPERM);
+}
+
+static void
+testDivider(void)
+{
+	uint32_t divInt, divFrac;
+
+	/* The fan's 6.144 MHz gives exactly rp1fan's words [M]. */
+	CHECK(rp1ClkDivider(50000000u, 6144000u, &divInt, &divFrac) == 0);
+	CHECK(divInt == PWM1_DIV_INT && divFrac == PWM1_DIV_FRAC);
+	CHECK(rp1ClkRateHz(0x40, divInt, divFrac) == 6144003u);
+	CHECK(rp1ClkDivider(50000000u, 50000000u, &divInt, &divFrac) == 0);
+	CHECK(divInt == 1 && divFrac == 0);
+	CHECK(rp1ClkDivider(50000000u, 20000000u, &divInt, &divFrac) == 0);
+	CHECK(divInt == 2 && divFrac == 0x80000000u);
+	divInt = divFrac = 7;
+	CHECK(rp1ClkDivider(50000000u, 0, &divInt, &divFrac) == EINVAL);
+	CHECK(rp1ClkDivider(50000000u, 50000001u, &divInt, &divFrac) ==
+	    EINVAL);
+	CHECK(divInt == 7 && divFrac == 7);
+	/* Largest DIV_INT: 50 MHz / 65535 is 763 Hz; 762 needs more. */
+	CHECK(rp1ClkDivider(50000000u, 763u, &divInt, &divFrac) == 0);
+	CHECK(divInt == 65530u);
+	CHECK(rp1ClkDivider(50000000u, 762u, &divInt, &divFrac) == EINVAL);
+}
+
+static void
+testStartStep(void)
+{
+	const uint32_t want[3] = { 0x40, PWM1_DIV_INT, PWM1_DIV_FRAC };
+	uint32_t cur[3] = { 0x40, 0, 0 };
+	bool write;
+
+	/* Stopped: write it, whatever the old words. */
+	CHECK(rp1ClkStartStep(cur, want, &write) == 0 && write);
+	/* Running as rp1fan set it [M]: leave it, the fan keeps running. */
+	cur[0] = PWM1_CTRL;
+	cur[1] = PWM1_DIV_INT;
+	cur[2] = PWM1_DIV_FRAC;
+	CHECK(rp1ClkStartStep(cur, want, &write) == 0 && !write);
+	/* Running otherwise: somebody else's, refused. */
+	cur[2] = 0;
+	CHECK(rp1ClkStartStep(cur, want, &write) == EBUSY && !write);
+	cur[2] = PWM1_DIV_FRAC;
+	cur[1] = 9;
+	CHECK(rp1ClkStartStep(cur, want, &write) == EBUSY && !write);
+	cur[1] = PWM1_DIV_INT;
+	cur[0] = 0x820;		/* another source */
+	CHECK(rp1ClkStartStep(cur, want, &write) == EBUSY && !write);
 }
 
 static void
@@ -121,6 +176,8 @@ main(void)
 	testRate();
 	testMap();
 	testSwitchable();
+	testDivider();
+	testStartStep();
 	testUse();
 	return (CHECK_DONE("test_rp1_clk_logic"));
 }

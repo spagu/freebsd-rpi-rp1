@@ -4,8 +4,8 @@
 KMOD=	rp1
 SRCS=	rp1.c rp1_child.c rp1_child_logic.c rp1_clk.c rp1_clk_logic.c
 SRCS+=	rp1_intr.c rp1_intr_child.c rp1_intr_logic.c rp1_logic.c
-SRCS+=	rp1_res.c rp1_sysctl.c
-SRCS+=	acpi_if.h bus_if.h device_if.h opt_acpi.h
+SRCS+=	rp1_ofw.c rp1_res.c rp1_sysctl.c
+SRCS+=	acpi_if.h bus_if.h device_if.h ofw_bus_if.h opt_acpi.h
 
 CFLAGS+= -I${.CURDIR}/../include
 

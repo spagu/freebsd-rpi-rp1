@@ -78,13 +78,48 @@ rp1ClkGenerator(const int map[], unsigned int clock, int *gen)
 }
 
 int
-rp1ClkSwitchable(const int map[], int gen)
+rp1ClkSwitchable(const int map[], int gen, bool pwm1)
 {
 
 	/* Stopping clk_sys stops every register interface of the chip. */
-	if (gen == RP1_CLK_GEN_PWM1 || gen == map[RP1_CLK_SYS])
+	if (gen == map[RP1_CLK_SYS])
+		return (EPERM);
+	/* clk_pwm1 is rp1fan's own unless hw.rp1.pwm1=1 hands it over. */
+	if (gen == RP1_CLK_GEN_PWM1 && !pwm1)
 		return (EPERM);
 	return (0);
+}
+
+int
+rp1ClkDivider(uint64_t parentHz, uint64_t hz, uint32_t *divInt,
+    uint32_t *divFrac)
+{
+	uint64_t div;
+
+	if (hz == 0 || hz > parentHz)
+		return (EINVAL);
+	/* In 1/65536 steps, rounded; parent * 65536 is below 2^43. */
+	div = ((parentHz << 16) + hz / 2) / hz;
+	if ((div >> 16) > RP1_CLK_DIV_INT_MAX)
+		return (EINVAL);
+	*divInt = (uint32_t)(div >> 16);
+	*divFrac = (uint32_t)(div & 0xffff) << RP1_CLK_FRAC_SHIFT;
+	return (0);
+}
+
+int
+rp1ClkStartStep(const uint32_t cur[3], const uint32_t want[3], bool *write)
+{
+
+	*write = false;
+	if (!rp1ClkEnabled(cur[0])) {
+		*write = true;
+		return (0);
+	}
+	if (cur[0] == (want[0] | RP1_CLK_CTRL_ENABLE) && cur[1] == want[1] &&
+	    cur[2] == want[2])
+		return (0);
+	return (EBUSY);
 }
 
 bool

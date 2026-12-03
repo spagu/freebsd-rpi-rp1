@@ -33,7 +33,7 @@ Options for the attachment:
 2. **FreeBSD patch.** Split `if_cgem.c` into a core and front-ends, as `ig4` and `dwc` already are. This is a change to the base system and needs the project's review; it is the clean route.
 3. **A GEM driver of our own** duplicates `cgem`; rejected by the project rules.
 
-The choice is open. Phase 5 of [plan.md](plan.md) depends on it. If the PHY reset is an RP1 pin, as thought **[U]** ([gpio.md](gpio.md)), `rp1eth` depends on `rp1gpio`.
+`rp1eth` takes option 1 without `devclass_set_parent` and without a firmware tree: it registers on `rp1` a class that inherits `cgem` and lends a one-node tree only around `cgem`'s attach; option 2 stays the upstream route. Design, limits and board test: [ethernet.md](ethernet.md). `rp1eth` does not drive the PHY reset and does not depend on `rp1gpio`.
 
 ## UART
 

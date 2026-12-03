@@ -20,7 +20,7 @@
 #define	_RP1_BUS_H_
 
 /* Version of this contract; used in MODULE_VERSION and MODULE_DEPEND. */
-#define	RP1_BUS_VERSION		2
+#define	RP1_BUS_VERSION		3
 
 /* Name of the bus driver, the parent of every function module. */
 #define	RP1_BUS_NAME		"rp1"
@@ -119,13 +119,32 @@
  * device, a child of rp1.  0 or an errno: EINVAL for a device that is
  * not an rp1 child or an unknown id, ENOENT for an id no generator is
  * known for, ENXIO for a rate rp1 cannot decode, EPERM for a clock rp1
- * must not switch (clk_sys, and clk_pwm1 while rp1fan owns it).
+ * must not switch (clk_sys, and clk_pwm1 unless hw.rp1.pwm1=1).
  * Enable and disable count: the generator is stopped on the last
  * disable, and only if rp1 started it.
  */
 int	rp1ClockRate(device_t child, u_int clock, uint64_t *hz);
 int	rp1ClockEnable(device_t child, u_int clock);
 int	rp1ClockDisable(device_t child, u_int clock);
+
+/*
+ * Set a stopped generator to hz from the 50 MHz crystal and start it.
+ * Not counted and never stopped by rp1: for a clock that must outlive
+ * its user (clk_pwm1, the fan).  0 also when it already runs with the
+ * same words; EBUSY when it runs with others; EINVAL for a rate the
+ * divider cannot give; other errors as above.
+ */
+int	rp1ClockStart(device_t child, u_int clock, uint64_t hz);
+
+/*
+ * Lend rp1 an Open Firmware devinfo for `child`, the caller's own
+ * device, so that a FreeBSD driver probing through ofw_bus sees a node;
+ * NULL takes it back.  One child at a time, under the bus topology
+ * lock.  0, EINVAL for a device that is not an rp1 child, EBUSY while
+ * another child holds one.  Used by rp1eth only (docs/ethernet.md).
+ */
+struct ofw_bus_devinfo;
+int	rp1OfwSetDevinfo(device_t child, const struct ofw_bus_devinfo *obd);
 
 /* RP1_IVAR_UNIT of a child; UINT32_MAX when the parent is not rp1. */
 static __inline uint32_t

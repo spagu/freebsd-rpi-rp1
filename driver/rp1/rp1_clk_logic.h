@@ -58,10 +58,28 @@ int		rp1ClkMapValue(int gen);
 int		rp1ClkGenerator(const int map[], unsigned int clock, int *gen);
 
 /*
- * 0 when a generator may be switched on or off, EPERM for clk_pwm1
- * (rp1fan) and for the generator clk_sys is mapped to.
+ * 0 when a generator may be switched on or off, EPERM for the generator
+ * clk_sys is mapped to and for clk_pwm1 unless pwm1 (hw.rp1.pwm1=1: the
+ * PWM1 block and its clock are handed to rp1pwm instead of rp1fan).
  */
-int		rp1ClkSwitchable(const int map[], int gen);
+int		rp1ClkSwitchable(const int map[], int gen, bool pwm1);
+
+/*
+ * The DIV_INT and DIV_FRAC words that give hz from parentHz, the divider
+ * rounded to the nearest 1/65536.  0, or EINVAL when hz is 0, above the
+ * parent or so low that DIV_INT would pass RP1_CLK_DIV_INT_MAX.
+ */
+int		rp1ClkDivider(uint64_t parentHz, uint64_t hz, uint32_t *divInt,
+		    uint32_t *divFrac);
+
+/*
+ * What rp1ClockStart() does with a generator that reads ctrl, divInt,
+ * divFrac when it wants the words want*: 0 and *write false when it
+ * already runs with them, 0 and *write true when it is stopped, EBUSY
+ * when it runs with other words (someone else set it up).
+ */
+int		rp1ClkStartStep(const uint32_t cur[3], const uint32_t want[3],
+		    bool *write);
 
 /* One more user; true when the caller must set the enable bit. */
 bool		rp1ClkEnableStep(struct rp1ClkUse *use, bool hwOn);

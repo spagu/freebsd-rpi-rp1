@@ -1,0 +1,118 @@
+.\"-
+.\" SPDX-License-Identifier: BSD-2-Clause
+.\"
+.\" Copyright (c) 2026 spagu
+.\"
+.Dd January 1, 2026
+.Dt RP1ETH 4
+.Os
+.Sh NAME
+.Nm rp1eth
+.Nd Ethernet MAC of the RP1 chip, Raspberry Pi 5, through cgem
+.Sh SYNOPSIS
+To load the driver as a module at boot time, place the following line in
+.Xr loader.conf 5 :
+.Bd -literal -offset indent
+rp1eth_load="YES"
+.Ed
+.Sh DESCRIPTION
+The
+.Nm
+module lets the kernel's
+.Xr cgem 4
+driver run RP1's Cadence GEM_GXL Ethernet MAC.
+It registers on the
+.Sy cgem
+child of
+.Xr rp1 4
+a driver class that inherits every method of
+.Xr cgem 4
+and wraps its attach and detach.
+The interface is
+.Sy cgem0 ;
+the PHY attaches through
+.Xr miibus 4 .
+.Pp
+.Xr cgem 4
+probes only through an Open Firmware node.
+For the length of its attach
+.Nm
+installs a one-node device tree as the Open Firmware tree and lends
+.Xr rp1 4
+a device information record for the child; right after the attach it
+takes both back and restores the previous state: no tree, or the
+loader's tree.
+The node has no clocks;
+.Xr cgem 4
+reports that it could not retrieve
+.Va pclk
+and
+.Va hclk
+and carries on.
+.Pp
+At attach the module prints the Ethernet wrapper registers as found and
+then makes sure the packet memories are powered, the RGMII transmit clock
+runs and the MAC interrupt is enabled in the wrapper.
+Detach puts back every bit it changed.
+.Pp
+The MAC address is the one found in the MAC's address registers, else a
+random one chosen by
+.Xr cgem 4 .
+Set a fixed one with
+.Xr ifconfig 8
+.Cm ether .
+.Sh LOADER TUNABLES
+.Bl -tag -width indent
+.It Va hw.rp1eth.phy_mode
+PHY connection type written into the node:
+.Dq rgmii ,
+.Dq rgmii-id
+(default),
+.Dq rgmii-rxid
+or
+.Dq rgmii-txid .
+.It Va hw.rp1eth.txclkdelay
+Transmit clock delay of the wrapper: \-1 leaves it as found (default),
+0 turns it off, 1 on.
+.El
+.Sh DIAGNOSTICS
+.Bl -diag
+.It "kernel has KASSERT support; OF_init() after boot would assert, not attaching"
+The kernel was built with assertions; installing a device tree after
+boot is not allowed there.
+.It "a device tree is in use that cannot be put back, not attaching"
+A tree is installed but the loader passed none that could be restored.
+.It "rp1eth: cgem(4) is not in this kernel"
+The kernel lacks
+.Xr cgem 4 ;
+the module loads but does not attach.
+.El
+.Sh SEE ALSO
+.Xr cgem 4 ,
+.Xr miibus 4 ,
+.Xr rp1 4 ,
+.Xr devctl 8 ,
+.Xr ifconfig 8
+.Sh CAVEATS
+A PHY driver module loaded after
+.Sy cgem0
+attached sees no device tree node; detach and attach
+.Sy cgem0
+with
+.Xr devctl 8
+to give it one.
+.Pp
+The PHY reset line is not driven.
+Which delays the RGMII link needs, the PHY part and the RP1 clocks that
+feed the MAC have not been checked on hardware.
+.Sh BUGS
+The module relies on calling
+.Fn OF_init
+after boot, which the kernel's object system asserts against in kernels
+with
+.Cd options INVARIANTS ;
+it refuses to attach there.
+The clean solution is a front-end split of
+.Xr cgem 4
+in
+.Fx .

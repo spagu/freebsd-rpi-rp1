@@ -1,0 +1,182 @@
+/*-
+ * SPDX-License-Identifier: BSD-2-Clause
+ *
+ * Copyright (c) 2026 spagu
+ */
+
+/*
+ * rp1eth: RP1's Ethernet MAC, a Cadence GEM_GXL, driven by the kernel's
+ * own cgem(4) on the "cgem" child of the rp1 bus.
+ *
+ * cgem registers only on simplebus and probes only through an OF node;
+ * its functions are static (sys/dev/cadence/if_cgem.c:1716-2006).  So
+ * rp1eth registers on rp1 a driver class "cgem" whose base class is the
+ * kernel's cgem driver, found at load in the simplebus device class.
+ * Every cgem method (MII, detach internals) is inherited; rp1eth adds
+ * only probe, and wraps attach and detach:
+ *
+ *   attach: eth_cfg set up (rp1eth_cfg.c), OF node lent (rp1eth_of.c),
+ *           cgem's attach, OF node taken back
+ *   detach: cgem's detach, eth_cfg put back
+ *
+ * rp1 is unchanged but for rp1OfwSetDevinfo() (driver/rp1/rp1_ofw.c).
+ * docs/ethernet.md has the design and the board checks.
+ */
+
+#include <sys/param.h>
+#include <sys/systm.h>
+#include <sys/bus.h>
+#include <sys/kernel.h>
+#include <sys/kobj.h>
+#include <sys/malloc.h>
+#include <sys/module.h>
+
+#include <dev/ofw/ofw_bus.h>
+
+#include "rp1_bus.h"
+#include "rp1eth_var.h"
+
+#include "device_if.h"
+
+/* The kernel's cgem driver, our base class; NULL until found. */
+static kobj_class_t rp1ethBase[2];
+static struct rp1ethState rp1ethSt;
+static driver_t rp1ethDriver;
+
+/* cgem's own method `desc`, called on our device. */
+static int
+rp1ethBaseCall(device_t dev, kobjop_desc_t desc)
+{
+	kobj_method_t *m;
+
+	m = kobj_lookup_method(rp1ethBase[0], NULL, desc);
+	return (((device_attach_t *)m->func)(dev));
+}
+
+static int
+rp1ethProbe(device_t dev)
+{
+
+	/* rp1 creates exactly one child of class "cgem": the RP1 MAC. */
+	if (rp1ethBase[0] == NULL)
+		return (ENXIO);
+	device_set_desc(dev, "RP1 Ethernet (Cadence GEM_GXL)");
+	return (BUS_PROBE_DEFAULT);
+}
+
+static int
+rp1ethAttach(device_t dev)
+{
+	struct rp1ethState *st = &rp1ethSt;
+	struct rp1ethOf of;
+	char phyMode[16];
+	int error, txDelay;
+
+	if (st->dev != NULL)
+		return (EBUSY);
+	strlcpy(phyMode, RP1ETH_PHY_MODE, sizeof(phyMode));
+	TUNABLE_STR_FETCH("hw.rp1eth.phy_mode", phyMode, sizeof(phyMode));
+	if (!rp1ethPhyModeValid(phyMode)) {
+		device_printf(dev, "hw.rp1eth.phy_mode \"%s\" is not an "
+		    "RGMII mode\n", phyMode);
+		return (EINVAL);
+	}
+	txDelay = RP1ETH_TXDELAY_KEEP;
+	TUNABLE_INT_FETCH("hw.rp1eth.txclkdelay", &txDelay);
+
+	st->dev = dev;
+	error = rp1ethCfgAttach(dev, st, txDelay);
+	if (error != 0)
+		goto fail;
+	error = rp1ethOfLend(dev, phyMode, &of);
+	if (error != 0)
+		goto fail;
+	error = rp1ethBaseCall(dev, &device_attach_desc);
+	rp1ethOfReturn(dev, &of);
+	if (error != 0)
+		goto fail;
+	return (0);
+
+fail:
+	rp1ethCfgDetach(dev, st);
+	st->dev = NULL;
+	return (error);
+}
+
+/* Mirror of rp1ethAttach(). */
+static int
+rp1ethDetach(device_t dev)
+{
+	struct rp1ethState *st = &rp1ethSt;
+	int error;
+
+	error = rp1ethBaseCall(dev, &device_detach_desc);
+	if (error != 0)
+		return (error);
+	rp1ethCfgDetach(dev, st);
+	st->dev = NULL;
+	return (0);
+}
+
+/*
+ * Find cgem in the simplebus class and make it our base; size is its
+ * softc's.  Runs before DRIVER_MODULE registers rp1ethDriver
+ * (sys/kern/subr_bus.c:5281-5290), whose own result decides the load:
+ * without cgem the module loads and probe declines.
+ */
+static int
+rp1ethFindBase(void)
+{
+	driver_t **list;
+	devclass_t dc;
+	int count, i;
+
+	dc = devclass_find("simplebus");
+	if (dc != NULL && devclass_get_drivers(dc, &list, &count) == 0) {
+		for (i = 0; i < count && rp1ethBase[0] == NULL; i++)
+			if (strcmp(list[i]->name, RP1_CHILD_ETH) == 0)
+				rp1ethBase[0] = list[i];
+		free(list, M_TEMP);
+	}
+	if (rp1ethBase[0] == NULL) {
+		printf("rp1eth: cgem(4) is not in this kernel\n");
+		return (ENOENT);
+	}
+	rp1ethDriver.size = rp1ethBase[0]->size;
+	rp1ethDriver.baseclasses = rp1ethBase;
+	return (0);
+}
+
+static int
+rp1ethModevent(module_t mod __unused, int what, void *arg __unused)
+{
+
+	if (what == MOD_LOAD)
+		return (rp1ethFindBase());
+	return (0);
+}
+
+static device_method_t rp1ethMethods[] = {
+	DEVMETHOD(device_probe,		rp1ethProbe),
+	DEVMETHOD(device_attach,	rp1ethAttach),
+	DEVMETHOD(device_detach,	rp1ethDetach),
+
+	DEVMETHOD_END
+};
+
+/*
+ * Class "cgem", the name of rp1's child and the class miibus attaches
+ * to (if_cgem.c:2003).  Size and base class are set at load.
+ */
+static driver_t rp1ethDriver = {
+	RP1_CHILD_ETH,
+	rp1ethMethods,
+	0
+};
+
+/* After cgem's DRIVER_MODULE (SI_ORDER_MIDDLE) when both load at boot. */
+DRIVER_MODULE_ORDERED(rp1eth, rp1, rp1ethDriver, rp1ethModevent, NULL,
+    SI_ORDER_ANY);
+MODULE_DEPEND(rp1eth, rp1, RP1_BUS_VERSION, RP1_BUS_VERSION,
+    RP1_BUS_VERSION);
+MODULE_VERSION(rp1eth, 1);

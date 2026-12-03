@@ -18,6 +18,7 @@
 #include "rp1_bus.h"
 #include "rp1gpio_logic.h"
 #include "rp1gpio_reg.h"
+#include "rp1gpio_funcs.h"
 
 bool
 rp1gpioPinFind(uint32_t pin, struct rp1gpioPin *p)
@@ -77,13 +78,80 @@ uint32_t
 rp1gpioCtrlForGpio(uint32_t ctrl)
 {
 
+	return (rp1gpioCtrlForFunc(ctrl, RP1GPIO_FUNC_SYS_RIO));
+}
+
+const char *
+rp1gpioFuncName(uint32_t pin, uint32_t funcsel)
+{
+
+	if (pin >= RP1GPIO_WRITABLE_PINS)
+		return (NULL);
+	if (funcsel == RP1GPIO_FUNC_NULL)
+		return ("NULL");
+	if (funcsel >= RP1GPIO_FUNC_COUNT)
+		return (NULL);
+	return (rp1gpioFuncTable[pin][funcsel]);
+}
+
+int
+rp1gpioFuncCheck(uint32_t pin, uint32_t funcsel)
+{
+	int error;
+
+	error = rp1gpioPinWritable(pin);
+	if (error != 0)
+		return (error);
+	if (funcsel == RP1GPIO_FUNC_PROC_RIO ||
+	    funcsel >= RP1GPIO_FUNC_COUNT ||
+	    rp1gpioFuncTable[pin][funcsel] == NULL)
+		return (EINVAL);
+	return (0);
+}
+
+uint32_t
+rp1gpioFuncOf(uint32_t ctrl)
+{
+
+	return (ctrl & RP1GPIO_CTRL_FUNCSEL);
+}
+
+uint32_t
+rp1gpioCtrlForFunc(uint32_t ctrl, uint32_t funcsel)
+{
+
 	/*
 	 * Output and output-enable overrides back to "from the function",
-	 * so RIO alone decides; interrupt and input bits stay.
+	 * so the function (or RIO for SYS_RIO) decides; interrupt and
+	 * input bits stay.
 	 */
 	ctrl &= ~(RP1GPIO_CTRL_FUNCSEL | RP1GPIO_CTRL_OUTOVER |
 	    RP1GPIO_CTRL_OEOVER);
-	return (ctrl | RP1GPIO_FUNC_SYS_RIO);
+	return (ctrl | (funcsel & RP1GPIO_CTRL_FUNCSEL));
+}
+
+uint32_t
+rp1gpioPadForFunc(uint32_t pad)
+{
+
+	return ((pad & ~RP1GPIO_PAD_OD) | RP1GPIO_PAD_IE);
+}
+
+uint32_t
+rp1gpioCtrlRestore(uint32_t ctrl, uint32_t saved)
+{
+	const uint32_t bits = RP1GPIO_CTRL_FUNCSEL | RP1GPIO_CTRL_OUTOVER |
+	    RP1GPIO_CTRL_OEOVER;
+
+	return ((ctrl & ~bits) | (saved & bits));
+}
+
+uint32_t
+rp1gpioPadRestore(uint32_t pad, uint32_t saved)
+{
+	const uint32_t bits = RP1GPIO_PAD_IE | RP1GPIO_PAD_OD;
+
+	return ((pad & ~bits) | (saved & bits));
 }
 
 uint32_t

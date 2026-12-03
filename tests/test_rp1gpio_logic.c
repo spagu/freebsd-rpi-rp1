@@ -7,6 +7,7 @@
 /* Host tests for driver/rp1gpio/rp1gpio_logic.c. */
 
 #include <errno.h>
+#include <stdio.h>
 #include <string.h>
 
 #include "check.h"
@@ -169,6 +170,98 @@ testName(void)
 	CHECK(strcmp(small, "GPI") == 0);
 }
 
+static void
+testFuncName(void)
+{
+	uint32_t pin, f;
+
+	/* Table 4 spot checks: the pins of docs/uart.md, i2c.md, spi.md. */
+	CHECK(strcmp(rp1gpioFuncName(14, 4), "UART0_TX") == 0);
+	CHECK(strcmp(rp1gpioFuncName(15, 4), "UART0_RX") == 0);
+	CHECK(strcmp(rp1gpioFuncName(0, 2), "UART1_TX") == 0);
+	CHECK(strcmp(rp1gpioFuncName(13, 2), "UART4_RX") == 0);
+	CHECK(strcmp(rp1gpioFuncName(2, 3), "I2C1_SDA") == 0);
+	CHECK(strcmp(rp1gpioFuncName(3, 3), "I2C1_SCL") == 0);
+	CHECK(strcmp(rp1gpioFuncName(11, 0), "SPI0_SCLK") == 0);
+	CHECK(strcmp(rp1gpioFuncName(10, 0), "SPI0_SIO[0]") == 0);
+	CHECK(strcmp(rp1gpioFuncName(8, 0), "SPI0_CSn[0]") == 0);
+	CHECK(strcmp(rp1gpioFuncName(12, 0), "PWM0[0]") == 0);
+	CHECK(strcmp(rp1gpioFuncName(19, 3), "PWM0[3]") == 0);
+	CHECK(strcmp(rp1gpioFuncName(27, 8), "SPI1_CSn[1]") == 0);
+	CHECK(strcmp(rp1gpioFuncName(27, 5), "SYS_RIO[27]") == 0);
+	CHECK(strcmp(rp1gpioFuncName(0, 31), "NULL") == 0);
+	/* Empty cells, out of range values, other banks. */
+	CHECK(rp1gpioFuncName(0, 4) == NULL);
+	CHECK(rp1gpioFuncName(16, 3) == NULL);
+	CHECK(rp1gpioFuncName(16, 8) == NULL);
+	CHECK(rp1gpioFuncName(5, 9) == NULL);
+	CHECK(rp1gpioFuncName(5, 30) == NULL);
+	CHECK(rp1gpioFuncName(28, 5) == NULL);
+	CHECK(rp1gpioFuncName(45, 0) == NULL);
+	CHECK(rp1gpioFuncName(45, 31) == NULL);
+	/* Every pin names SYS_RIO[n] at a5 and PROC_RIO[n] at a6. */
+	for (pin = 0; pin < RP1GPIO_WRITABLE_PINS; pin++) {
+		char want[24];
+
+		snprintf(want, sizeof(want), "SYS_RIO[%u]", (unsigned)pin);
+		CHECK(strcmp(rp1gpioFuncName(pin, RP1GPIO_FUNC_SYS_RIO),
+		    want) == 0);
+		snprintf(want, sizeof(want), "PROC_RIO[%u]", (unsigned)pin);
+		CHECK(strcmp(rp1gpioFuncName(pin, 6), want) == 0);
+		/* a0, a1, a2, a5 to a7 are named on all 28 pins. */
+		for (f = 0; f < 3; f++)
+			CHECK(rp1gpioFuncName(pin, f) != NULL);
+	}
+}
+
+static void
+testFuncCheck(void)
+{
+
+	CHECK(rp1gpioFuncCheck(14, 4) == 0);
+	CHECK(rp1gpioFuncCheck(14, 5) == 0);
+	CHECK(rp1gpioFuncCheck(27, 8) == 0);
+	CHECK(rp1gpioFuncCheck(0, 0) == 0);
+	/* Reserved cell, PROC_RIO, NULL and out of range are refused. */
+	CHECK(rp1gpioFuncCheck(0, 4) == EINVAL);
+	CHECK(rp1gpioFuncCheck(5, 6) == EINVAL);
+	CHECK(rp1gpioFuncCheck(5, 31) == EINVAL);
+	CHECK(rp1gpioFuncCheck(5, 9) == EINVAL);
+	CHECK(rp1gpioFuncCheck(5, UINT32_MAX) == EINVAL);
+	/* Banks 1 and 2 (the fan pin GPIO45), and pins that do not exist. */
+	CHECK(rp1gpioFuncCheck(28, 5) == EPERM);
+	CHECK(rp1gpioFuncCheck(45, 0) == EPERM);
+	CHECK(rp1gpioFuncCheck(53, 5) == EPERM);
+	CHECK(rp1gpioFuncCheck(54, 5) == EINVAL);
+}
+
+static void
+testFuncRegs(void)
+{
+	uint32_t ctrl;
+
+	CHECK(rp1gpioFuncOf(0xffffffe4u) == 4);
+	CHECK(rp1gpioFuncOf(0x1f) == RP1GPIO_FUNC_NULL);
+	/* Overrides cleared, interrupt bits and the rest kept. */
+	ctrl = RP1GPIO_CTRL_OUTOVER | RP1GPIO_CTRL_OEOVER |
+	    RP1GPIO_CTRL_EDGE_HIGH | 0x1f;
+	CHECK(rp1gpioCtrlForFunc(ctrl, 4) == (RP1GPIO_CTRL_EDGE_HIGH | 4));
+	CHECK(rp1gpioCtrlForFunc(ctrl, 0x25) == (RP1GPIO_CTRL_EDGE_HIGH | 5));
+	CHECK(rp1gpioCtrlForGpio(ctrl) == rp1gpioCtrlForFunc(ctrl, 5));
+	/* Pad: IE on, OD off, pulls and drive kept. */
+	CHECK(rp1gpioPadForFunc(PAD_RESET) ==
+	    (RP1GPIO_PAD_IE | 0x10u | RP1GPIO_PAD_SCHMITT));
+	CHECK(rp1gpioPadForFunc(RP1GPIO_PAD_PUE | RP1GPIO_PAD_IE) ==
+	    (RP1GPIO_PAD_PUE | RP1GPIO_PAD_IE));
+	/* Restore: only FUNCSEL, overrides, IE and OD return. */
+	ctrl = rp1gpioCtrlForFunc(RP1GPIO_CTRL_OUTOVER | 0x1f, 2) |
+	    RP1GPIO_CTRL_EDGE_LOW;
+	CHECK(rp1gpioCtrlRestore(ctrl, RP1GPIO_CTRL_OUTOVER | 0x1f) ==
+	    (RP1GPIO_CTRL_OUTOVER | 0x1f | RP1GPIO_CTRL_EDGE_LOW));
+	CHECK(rp1gpioPadRestore(RP1GPIO_PAD_IE | RP1GPIO_PAD_PUE, PAD_RESET) ==
+	    (RP1GPIO_PAD_OD | RP1GPIO_PAD_PUE));
+}
+
 int
 main(void)
 {
@@ -181,6 +274,9 @@ main(void)
 	testPad();
 	testDecode();
 	testName();
+	testFuncName();
+	testFuncCheck();
+	testFuncRegs();
 	checkFailures += testEdge();
 	return (CHECK_DONE("test_rp1gpio_logic"));
 }

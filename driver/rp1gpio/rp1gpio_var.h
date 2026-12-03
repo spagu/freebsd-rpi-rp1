@@ -25,6 +25,12 @@ struct rp1gpioSoftc {
 	void			*intrCookie;
 	uint32_t		edgePins;	/* PCIE_INTE bits we set */
 	uint64_t		edges[RP1GPIO_WRITABLE_PINS];
+
+	/* Alternate functions, rp1gpio_func.c: bank 0 as found at attach. */
+	uint32_t		savedCtrl[RP1GPIO_WRITABLE_PINS];
+	uint32_t		savedPad[RP1GPIO_WRITABLE_PINS];
+	uint32_t		funcPins;	/* pins whose function we set */
+
 	bool			sysctlReady;
 	struct sysctl_ctx_list	sysctlCtx;	/* freed first in detach */
 };
@@ -37,6 +43,19 @@ struct rp1gpioSoftc {
 /* Bank 0 interrupt and its sysctls; detach is safe after any attach. */
 void		rp1gpioIntrAttach(struct rp1gpioSoftc *sc);
 void		rp1gpioIntrDetach(struct rp1gpioSoftc *sc);
+
+/*
+ * Alternate functions of bank 0 (rp1gpio_func.c).  Attach records the
+ * pins, detach puts back those whose function was set; the sysctls func
+ * and funcname of pin j go into pinList, in the context of the intr file.
+ */
+void		rp1gpioFuncAttach(struct rp1gpioSoftc *sc);
+void		rp1gpioFuncDetach(struct rp1gpioSoftc *sc);
+void		rp1gpioFuncSysctl(struct rp1gpioSoftc *sc,
+		    struct sysctl_oid_list *pinList, int j);
+
+/* The driver of rp1gpio.c, to tell our device from other "gpio" ones. */
+extern struct kobj_class rp1gpioDriver;
 
 /* gpio_if methods, rp1gpio_pin.c. */
 device_t	rp1gpioGetBus(device_t dev);
