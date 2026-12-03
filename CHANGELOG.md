@@ -4,6 +4,19 @@ All notable changes to this project will be documented in this file.
 
 ## [Unreleased]
 
+## [0.1.0]
+
+First release. Seven modules for stock FreeBSD 15.1 GENERIC on a Raspberry Pi 5; every one of them was built, loaded and unloaded on the board with the fan running.
+
+### Known limitations
+- `rp1uart`, `rp1spi`: receive is not tested. The board tests ran without wires on the header, so the loop-backs of [docs/uart.md](docs/uart.md) and [docs/spi.md](docs/spi.md) are not done; transmit, clocks and interrupts are measured.
+- `rp1iic`: no device was on the bus. A scan drives SCL and interrupts; a read from a device and the 400 kHz setting are not tested.
+- `rp1pwm`: PWM0 attaches but does not run, its clock generator is not known. PWM1 works.
+- `rp1spi`: the DW_apb_ssi register map is not printed in the RP1 datasheet; the offsets a transfer needs are confirmed by transmit on the board, the rest is unverified.
+- `rp1eth`: the firmware sets no station address, so the address is random at each load and a DHCP server hands out a new lease.
+- `rp1eth` refuses to load on kernels with INVARIANTS.
+- `rp1gpio`: GPIO44 as the power LED and its polarity are unverified.
+
 ### Tested
 - Phase 2 on the Pi 5: `dev.rp1.0.clock` equals the raw clock registers for 28 of 28 generators; `rp1ClockEnable`/`rp1ClockDisable` set and clear bit 11 on 15 stopped generators and restore their CTRL word exactly; bit 28 reads as "running"; generators 1 and 2 have no enable bit at 11.
 - Phase 3 on the Pi 5: `rp1gpio` lists 54 pins, refuses the fan pin, reads back 100 of 100 levels on a header pin through its own pad, restores every pin exactly at unload; RIO OUT is at `0x00` and OE at `0x04`; the `led(4)` device switches and flashes pin 30.

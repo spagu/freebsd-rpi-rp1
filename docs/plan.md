@@ -2,7 +2,7 @@
 
 Goal: the functions of the RP1 chip that FreeBSD 15.1 leaves without a driver on a Raspberry Pi 5 (Ethernet, GPIO, I2C, SPI, PWM, header UARTs, LEDs) usable through FreeBSD's own frameworks, from loadable modules on stock GENERIC.
 
-State: phases 0 to 7 are written and pass the host tests (12 logic files at 100% of lines) and a syntax check of the kernel files against the 15.1 headers. On the board phases 0a and 1 to 6 are done and phase 7 is done as far as it goes without wires on the header: every module loads, works as far as measured and unloads 20 of 20 times with the fan running. What the board settled is **[M]** in the documents: `clk_uart` (generator 4, 50 MHz) and the `clk_sys` rate (200 MHz), the RIO offsets, the Ethernet PHY (BCM54213PE at address 1) and its reset line (GPIO32), interrupts by route A for GPIO, Ethernet, I2C, SPI and UART. Open on the board: `clk_pwm0` (PWM0 does not run yet), the UART and SPI loop-backs and an I2C device (they need wires), GPIO44 as the power LED (needs the owner's eyes). Then release 0.1.0.
+State: phases 0 to 7 are written and pass the host tests (12 logic files at 100% of lines) and a syntax check of the kernel files against the 15.1 headers. On the board phases 0a and 1 to 6 are done and phase 7 is done as far as it goes without wires on the header: every module loads, works as far as measured and unloads 20 of 20 times with the fan running. What the board settled is **[M]** in the documents: `clk_uart` (generator 4, 50 MHz) and the `clk_sys` rate (200 MHz), the RIO offsets, the Ethernet PHY (BCM54213PE at address 1) and its reset line (GPIO32), interrupts by route A for GPIO, Ethernet, I2C, SPI and UART. Release 0.1.0 is made from this state. Open on the board after it: `clk_pwm0` (PWM0 does not run yet), the UART and SPI loop-backs and an I2C device (they need wires), GPIO44 as the power LED (needs the owner's eyes).
 
 Documents: [background.md](background.md) (what the board shows), [hardware.md](hardware.md) (address map, blocks, Ethernet board facts), [clocks.md](clocks.md) (clock block, resets), [gpio.md](gpio.md) (pins and header), [interrupts.md](interrupts.md), [freebsd.md](freebsd.md) (what the tree already has), [bus-design.md](bus-design.md) (the `rp1` module and its contract).
 
@@ -38,7 +38,7 @@ The interface between `rp1` and its children (clock on and off, reset, interrupt
 
 ## Order of work
 
-Phases 0a to 6 are done on the board; phase 7 is done without the loop-backs.
+Phases 0a to 6 are done on the board; phase 7 is done without wires, so without the loop-backs; phase 8 is done.
 
 | Phase | Result on the board |
 | --- | --- |
@@ -50,7 +50,7 @@ Phases 0a to 6 are done on the board; phase 7 is done without the loop-backs.
 | 5. Ethernet | link, address from DHCP, a file transferred with its checksum, 20 load and unload cycles; uses the OF-node workaround for `cgem` (see [ethernet.md](ethernet.md)). **Done [M]**: 1000BASE-T, DHCP, 100 MiB both ways with equal SHA-256, 20 of 20 cycles |
 | 6. PWM | a header pin's duty measured; the fan module turned into a client of `rp1pwm`. **Done [M]** on PWM1: duty measured on the fan pin, `rp1fan` as a client without a reboot; PWM0 waits for `clk_pwm0` |
 | 7. I2C, SPI, UARTs | one device on each bus read; a loop-back on a header UART. **Partly [M]**: attach, transmit, clocks and 20 of 20 cycles; loop-backs and an I2C device need wires |
-| 8. Release 0.1.0 | install target and manual pages exist; the test table is filled from board results |
+| 8. Release 0.1.0 | install target and manual pages exist; the test table is filled from board results. **Done**: the table is "Status" in the README, what is not covered is "Known limitations" in the changelog |
 
 Phase 0 has shown that interrupts arrive by route A ([interrupts.md](interrupts.md)), through `rp1` itself, so phase 4 keeps its place after phase 3. Phase 5 needs interrupts; the `cgem` decision is made (below).
 
