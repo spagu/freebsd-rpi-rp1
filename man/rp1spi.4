@@ -87,5 +87,10 @@ with
 .Er EOPNOTSUPP .
 .It
 The register layout is that of the DW_apb_ssi IP; the RP1 datasheet does
-not print it, and it has not been run on a board.
+not print it.
+The registers a transfer needs work on the board; the rest are unverified.
+.It
+At 100 MHz (divider 2) every received byte arrives one bit late: the
+receive sample delay is not set.
+The highest rate that holds in a loop-back is 50 MHz.
 .El

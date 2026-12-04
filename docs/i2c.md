@@ -64,10 +64,13 @@ Steps 1, 6 and the cycles of 7 done ("Board results"); the rest needs one I2C de
 
 ## Board results
 
-All **[M]**, Pi 5, `rp1fan` running, nothing on the header.
+All **[M]**, Pi 5, `rp1fan` running. The first four items ran with nothing on the header; the device items with one device on header pins 1 (3.3 V), 3, 5 and 6: a character LCD (HD44780 controller) behind an 8-bit I2C port expander of the PCF8574 type at address `0x27`, powered from 3.3 V.
 
 - **Attach.** `ig4iic0` to `ig4iic6` are `RP1 I2C0` to `I2C6 (DesignWare)`, each with `iicbusN` and `/dev/iicN` (I2C1 is `iic1` when all load in order); `debug.ig4_timings` reads 3. `kldload ig4` while `rp1iic` is loaded fails.
 - **Scan without a device.** GPIO2 and 3 in function 3 (`I2C1_SDA`, `I2C1_SCL`), `i2c -f /dev/iic1 -s`: no device answers, the edge counter on GPIO3 counts 1260 rising SCL edges and vector 8 126 interrupts, so the controller drives the bus and reports each probe by interrupt. The pads' pull-ups as the firmware leaves them are enough for SCL to rise; the levels with a device attached are not measured.
 - **Clock.** `clk_sys` is 200 MHz ([clocks.md](clocks.md)), so the SCL counts computed from the fallback are right; the SCL period itself is not measured.
 - **Cycles.** 20 of 20 load and unload cycles of all seven modules together, fan running.
-- Steps 2 to 5 and the 400 kHz runs need a device.
+- **Step 2, scan with the device.** `i2c -f /dev/iic1 -s` lists `0x27` and nothing else, 100 of 100 at 100 kHz. `i2c(8)` prints "Hardware may not support START/STOP scanning" and probes by reading. A write probe (a one-byte command to every address from `0x08` to `0x77` through `I2CRDWR`) also finds only `0x27`. With a loose wire, nothing answered and SCL still counted 1260 rising edges per scan: a missing device looks like an empty bus, not an error.
+- **Writes.** Text written to the LCD through the expander (one `I2CRDWR` message per byte, the HD44780 4-bit start sequence of its datasheet) shows on the display; on 3.3 V the characters are faint, which is the LCD's contrast at that supply, not the bus. Toggling the expander's backlight bit five times was seen five times. One two-line text write: vector 8 counted 161 interrupts.
+- **Step 3, reads.** The expander returns its port: written `f0` read `f0`, `40` read `40`, `f8` read `f0`, `08` read `00` (pin P3 drives the backlight transistor, which holds it low on read). 1000 of 1000 reads equal.
+- **400 kHz.** `kenv hw.rp1iic.speed=400000` before `kldload rp1iic`: scan 20 of 20 only `0x27`, 1000 of 1000 reads `f0`, the text write works, 1286 rising SCL edges for one two-line write. The bus rate itself is not timed: step 4 needs a device with long reads (an EEPROM), and step 5 interrupts at 400 kHz are not counted.

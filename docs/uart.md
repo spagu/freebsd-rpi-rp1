@@ -1,6 +1,6 @@
 # UARTs (rp1uart)
 
-`rp1uart` attaches the stock `uart(4)` PL011 class to the six UART children of `rp1`. Marks and source names as in [hardware.md](hardware.md). Attach, transmit and the baud clock have run on the board; the loop-back needs a jumper and waits ("Board results").
+`rp1uart` attaches the stock `uart(4)` PL011 class to the six UART children of `rp1`. Marks and source names as in [hardware.md](hardware.md). Attach, transmit, the baud clock and the loop-back with a jumper have run on the board ("Board results"); the PL011 peripheral id is not read yet.
 
 ## Facts
 
@@ -40,22 +40,25 @@ UART5 has no pins on bank 0.
 
 ## Board test: loop-back
 
-Steps 1, 4 (by another route), 5 and 6 done, see "Board results"; 2, 3 and the rest of 4 need the jumper. Jumper TX to RX of one instance on the header (UART0: pin 8 to pin 10), pins in the UART function. `rp1fan` stays loaded and untouched; nothing here uses PWM1, `clk_pwm1` or GPIO45.
+Steps 1 to 6 done, see "Board results"; step 7 (peripheral id) is open. Jumper TX to RX of one instance on the header (UART0: pin 8 to pin 10), pins in the UART function. `rp1fan` stays loaded and untouched; nothing here uses PWM1, `clk_pwm1` or GPIO45.
 
 1. `kldload rp1 rp1gpio rp1uart`. Note the new `uartN` lines (`dmesg | grep 'RP1 UART'`); `N` is not the instance number, because `uart0` is the console. Check `ttyu0` is still the console and the fan still runs.
 2. `stty -f /dev/ttyuN.init raw 115200 clocal -echo cs8 -parenb`, then `dd if=/dev/urandom of=/tmp/tx bs=4096 count=1`.
 3. 100 rounds: in each, `timeout 20 head -c 4096 /dev/ttyuN > /tmp/rx &`, `sleep 1`, `cat /tmp/tx > /dev/ttyuN`, `wait`, `cmp /tmp/tx /tmp/rx`. Expected: 100 of 100 equal, none timed out, `sysctl dev.uart.N.rx_overruns` 0.
-4. Baud clock: one round takes `4096 * 10 / 115200` = 0.36 s on the wire; time the `cat` to the receipt of the last byte (`time` around the round, minus the sleep). Within 5% settles `rclk` = 48 MHz; a different ratio gives the real `clk_uart` (new rate = 48 MHz times 0.36 s over the measured time). Record it in [clocks.md](clocks.md).
+4. Baud clock: one round takes `4096 * 10 / 115200` = 0.36 s on the wire; for a precise figure send 409600 bytes (35.56 s on the wire) and time from the start of the write to the receipt of the last byte. Within 5% settles `rclk` = 50 MHz (generator 4, [clocks.md](clocks.md)); a different ratio gives the real `clk_uart` (new rate = 50 MHz times the wire time over the measured time).
 5. Interrupts: `sysctl dev.rp1.0.intr.25.count` (UART0; 42 to 46 for UART1 to 4) rises by at least one per round. Zero with a working loop-back means polled mode.
 6. 20 of 20: `kldunload rp1uart; kldload rp1uart`, then one round again. `kldunload rp1uart` must succeed with no port open; the fan runs throughout.
 7. The checks of [U] above: `nm -D /boot/kernel/kernel | grep -w -e linker_kernel_file -e uart_bus_probe -e uart_bus_attach -e uart_driver_name` lists all four, or `kldload` fails with an unresolved symbol, and the PL011 peripheral id.
 
 ## Board results
 
-All **[M]**, Pi 5, `rp1fan` running, no jumper.
+All **[M]**, Pi 5, `rp1fan` running. The first four items ran without a jumper, the loop-back items with header pin 8 jumpered to pin 10.
 
 - **Attach.** `uart1` to `uart6` are RP1 UART0 to UART5 (vectors 25, 42 to 46); `kern.console` stays `ttyu0`; no symbol is missing, so the four `uart(4)` symbols of check 7 resolve.
 - **Transmit and baud clock.** GPIO14 in function 4 (`UART0_TX`), `/dev/cuau1`, `raw 9600 clocal cs8 -parenb`, 9600 bytes of `0x55` (five rising edges per frame): with `rclk` 48 MHz they take 9.59 s, with `hw.rp1.clock.uart=4` (50 MHz) 9.99 s; the edge counter on GPIO14 counts 48000 of 48000 both times. 9.99 s is 9602 baud, so `clk_uart` is 50 MHz and generator 4; `rp1` maps it by default now and `dev.uart.1.rclk` reads 50000000 without a tunable.
 - **Interrupts.** Vector 25 counted 40 to 41 interrupts per 960 bytes sent: the transmit side runs on interrupts, not polled.
 - **Cycles.** 20 of 20 load and unload cycles of all seven modules together, `rclk` 50000000 each time, the fan above 5900 RPM.
-- The loop-back (receive, overruns, 100 rounds) and the PL011 peripheral id are not done.
+- **Loop-back.** GPIO14 and 15 in function 4 (`UART0_TX`, `UART0_RX`), `/dev/ttyu1` at `raw 115200 clocal -echo cs8 -parenb`, 4096 random bytes per round: 100 of 100 rounds equal, none timed out, `dev.uart.1.rx_overruns` 0. Vector 25 counted 34200 interrupts in the 100 rounds (342 per round): receive runs on interrupts.
+- **Baud clock, both directions.** 409600 bytes through the loop-back in 35.57 s against 35.56 s on the wire (0.04%), `dev.uart.1.rclk` 50000000.
+- **Cycles with the loop-back.** 20 of 20 `kldunload rp1uart` / `kldload rp1uart`, one equal round after each; the console stays `ttyu0` and the fan keeps running.
+- The PL011 peripheral id (step 7) is not read.

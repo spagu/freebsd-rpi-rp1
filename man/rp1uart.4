@@ -72,7 +72,6 @@ The
 .Nm
 driver first appeared in version 0.1.0 of the rp1 drivers.
 .Sh BUGS
-The rate of
-.Dv clk_uart
-and the interrupt path are not yet checked on the board; the design is in
+The PL011 peripheral identifier is not read.
+Board results, including a loop-back at 115200 baud, are in
 .Pa docs/uart.md .

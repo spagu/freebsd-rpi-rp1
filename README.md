@@ -1,13 +1,13 @@
 <h1 align="center">freebsd-rpi-rp1</h1>
 
-<p align="center">FreeBSD 15.1 loadable modules for the RP1 I/O chip of the Raspberry Pi 5: GPIO, Ethernet, PWM, UARTs, I2C, SPI. <b>Release 0.1.0, host-tested and run on a Pi 5: GPIO, edge interrupts, Ethernet at 1000 Mbit/s and PWM1 pass their board tests; UART, I2C and SPI attach and transmit, tested without wires on the header, so receive is untested; PWM0 waits for its clock.</b></p>
+<p align="center">FreeBSD 15.1 loadable modules for the RP1 I/O chip of the Raspberry Pi 5: GPIO, Ethernet, PWM, UARTs, I2C, SPI. <b>Release 0.1.0, host-tested and run on a Pi 5: GPIO, edge interrupts, Ethernet at 1000 Mbit/s and PWM1 pass their board tests; UART, I2C and SPI pass their loop-back and device tests on the header (SPI up to 50 MHz); PWM0 waits for its clock.</b></p>
 
 <p align="center">
   <img alt="Licence BSD-2-Clause" src="https://img.shields.io/badge/licence-BSD--2--Clause-6E7781?style=flat-square&labelColor=1f2328">
   <img alt="FreeBSD 15.1 arm64" src="https://img.shields.io/badge/FreeBSD-15.1%20arm64-AB2B28?style=flat-square&labelColor=1f2328&logo=freebsd&logoColor=white">
   <img alt="Version 0.1.0" src="https://img.shields.io/badge/version-0.1.0-0550AE?style=flat-square&labelColor=1f2328">
   <img alt="Host test line coverage 100%" src="https://img.shields.io/badge/host%20tests-100%25%20lines-1A7F37?style=flat-square&labelColor=1f2328">
-  <img alt="Board: phases 1 to 6, 7 without wires" src="https://img.shields.io/badge/board-phases%201--6%2C%207%20without%20wires-9A6700?style=flat-square&labelColor=1f2328">
+  <img alt="Board: phases 1 to 7" src="https://img.shields.io/badge/board-phases%201--7-1A7F37?style=flat-square&labelColor=1f2328">
 </p>
 
 On a Raspberry Pi 5 most of the board's I/O sits behind the RP1 chip. FreeBSD 15.1 GENERIC, started through UEFI firmware, drives only its USB controllers. This repository adds the rest as loadable modules for stock GENERIC, with no kernel rebuild: one bus module, `rp1`, that owns the chip, and one module per function on top of it. How the board looks without them: [docs/background.md](docs/background.md).
@@ -60,9 +60,9 @@ Board results, Pi 5 with FreeBSD 15.1 GENERIC and the fan module running (each d
 | 4 | `rp1gpio` + `rp1` | 250 of 250 GPIO edges counted, one interrupt each, USB unaffected |
 | 5 | `rp1eth` | 1000BASE-T, DHCP, 100 MiB both ways with equal SHA-256, 20 of 20 cycles with a lease |
 | 6 | `rp1pwm` | PWM1 duty measured on the fan pin; `rp1fan` runs as its client; PWM0 does not run yet |
-| 7 | `rp1uart`, `rp1iic`, `rp1spi` | attach; UART baud and SPI clock timed; I2C scan; 20 of 20 cycles of all modules; run without wires on the header, so no loop-back and no I2C device |
+| 7 | `rp1uart`, `rp1iic`, `rp1spi` | attach; 20 of 20 cycles of all modules; with wires: UART0 loop-back 100 of 100 at 115200, SPI0 loop-back 1 to 50 MHz in all four modes (100 MHz fails, one bit late), I2C1 device at `0x27` written and read at 100 and 400 kHz |
 
-What 0.1.0 does not cover is listed under "Known limitations" in [CHANGELOG.md](CHANGELOG.md): receive on UART and SPI, an I2C device, PWM0, the station address of `rp1eth`.
+What is not covered is listed under "Known limitations" in [CHANGELOG.md](CHANGELOG.md): SPI at 100 MHz, the timed I2C rate, PWM0, the station address of `rp1eth`.
 
 The firmware's register state was read with `tools/rp1peek` (a read-only module, `make -C tools/rp1peek`, then `kldload ./rp1peek.ko; sysctl -n debug.rp1peek.dump; kldunload rp1peek`); what the board settled is marked **[M]**, the rest **[U]**. Each document carries its own board procedure:
 

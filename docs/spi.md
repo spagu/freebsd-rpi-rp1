@@ -80,11 +80,16 @@ Setup: SPI0 pins muxed (above), the `spigen` hints set with `kenv` (one variable
 
 ## Board results
 
-All **[M]**, Pi 5, `rp1fan` running, no jumper, so nothing was received; what the controller sends was counted on its own pins.
+All **[M]**, Pi 5, `rp1fan` running. The first five items ran without a jumper (what the controller sends was counted on its own pins), the loop-back items with header pin 19 (GPIO10, MOSI) wired to pin 21 (GPIO9, MISO). The loop-back transfers ran through a small `spigen(4)` test program (random pattern, `SPIGENIOC_TRANSFER` with one command byte, compare); it is not in the repository yet.
 
 - **Step 1.** SPI0 to 3, 5, 6 and 8 attach (`spi0` to `spi8`, `spibus0` to `spibus6`); no `SSI_VERSION_ID` mismatch is printed; each reports `FIFO 64` and interrupt mode, chip selects 4, 3, 2, 2, 2, 3, 2 as the datasheet gives. SPI4 and SPI7: "slave-only block; not attached" (step 7, first half).
 - **Clock and divider.** `/dev/spigen0.0` (CS0, hints as above), GPIO7 to 11 in function 0. 1024 bytes asked at 10 kHz: 8192 of 8192 rising SCLK edges counted on GPIO11, 0.82 s; at 20 kHz 0.41 s. With the divider `rp1spi` computes from 200 MHz (20000 and 10000) that is a `clk_sys` of 200 MHz; BAUDR, SER, SSIENR and DR at the offsets of `rp1spi_reg.h` work, since a transfer only runs with all four right.
 - **Chip select.** CS0 falls once for a 64-byte transfer at 1 MHz (edge counter on GPIO8). A 4096-byte transfer at 25 MHz completes (MISO open, 4096 zero bytes back); CS during it was not watched.
 - **Interrupts.** Vector 19 counts one interrupt per transfer; `polled` 0, `timeouts` 0, `failures` 0.
 - **Cycles.** 20 of 20 load and unload cycles of all seven modules together, fan running.
-- Not done without a jumper: the loop-back compare (steps 2, 3), the interrupt-versus-poll timing at 4096 bytes (step 4), CS1 (step 5), the `cs` 4 refusal (step 7, second half).
+- **Step 2, loop-back.** Sizes 1, 7, 8, 9, 32, 33, 255 and 4096 bytes in modes 0 to 3 at 1 MHz: 32 of 32 identical. Through `SPIGENIOC_TRANSFER_MMAPPED` (command length 0) in mode 0: 8 of 8.
+- **Step 3, rates.** 16 transfers of 4096 bytes per rate, modes 0 and 3: 1, 10, 25, 33.3 and 50 MHz all 16 of 16. At 100 MHz (divider 2) 0 of 16, with `failures` 0: every received byte is the sent one shifted right by one bit, its top bit the low bit of the byte before (sent `c9`, received `64`). The controller samples MISO one clock early at that rate; an RX sample delay (DW_apb_ssi `RX_SAMPLE_DLY`, offset not confirmed **[U]**) would be the fix. The highest rate that holds is 50 MHz.
+- **Step 4, interrupt.** `polled` 0 and 4096 bytes at 1 MHz in 32.8 ms (32.78 ms on the wire, so the 200 MHz `clk_sys` assumption holds at divider 200); `timeouts` 0.
+- **Step 5, chip selects** (edge counter, falling edges): five 64-byte transfers on CS0 move GPIO8 by 5 and GPIO7 by 0; five on CS1 move GPIO7 by 5 and GPIO8 by 0. Four 4096-byte transfers on CS1 in mode 3 at 10 MHz move GPIO7 by 4: CS stays low across the transfer in mode 3. Mode 0 over a long transfer (the SSTE question above) is not watched.
+- **Step 6, cycles with the loop-back.** 20 of 20 `kldunload spigen; kldunload rp1spi; kldload` cycles with one 4096-byte transfer each, then step 2 again 32 of 32; fan running.
+- **Step 7, refusal.** A `spigen` child hinted at `cs` 4 on SPI0 attaches as `/dev/spigen0.4`; its transfer returns `EINVAL`.

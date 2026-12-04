@@ -89,8 +89,7 @@ driver first appeared in version 0.1.0 of the rp1 drivers.
 Building the module needs
 .Pa sys/dev/ichiic
 in the kernel source tree.
-The rate of
-.Dv clk_sys ,
-the interrupt path and the register layout are not yet checked on the board;
-the design is in
+Transfers to a device work at 100 and 400 kHz on the board; the SCL rate
+itself is not timed.
+Board results are in
 .Pa docs/i2c.md .

@@ -49,7 +49,7 @@ Phases 0a to 6 are done on the board; phase 7 is done without wires, so without 
 | 4. Interrupts | a GPIO edge counted; depends on the answer from phase 0. **Done [M]**: 250 of 250 edges, one interrupt each, `xhci` unaffected |
 | 5. Ethernet | link, address from DHCP, a file transferred with its checksum, 20 load and unload cycles; uses the OF-node workaround for `cgem` (see [ethernet.md](ethernet.md)). **Done [M]**: 1000BASE-T, DHCP, 100 MiB both ways with equal SHA-256, 20 of 20 cycles |
 | 6. PWM | a header pin's duty measured; the fan module turned into a client of `rp1pwm`. **Done [M]** on PWM1: duty measured on the fan pin, `rp1fan` as a client without a reboot; PWM0 waits for `clk_pwm0` |
-| 7. I2C, SPI, UARTs | one device on each bus read; a loop-back on a header UART. **Partly [M]**: attach, transmit, clocks and 20 of 20 cycles; loop-backs and an I2C device need wires |
+| 7. I2C, SPI, UARTs | one device on each bus read; a loop-back on a header UART. **[M]**: attach, clocks, 20 of 20 cycles; UART0 and SPI0 loop-backs (SPI to 50 MHz); one I2C device written and read at 100 and 400 kHz |
 | 8. Release 0.1.0 | install target and manual pages exist; the test table is filled from board results. **Done**: the table is "Status" in the README, what is not covered is "Known limitations" in the changelog |
 
 Phase 0 has shown that interrupts arrive by route A ([interrupts.md](interrupts.md)), through `rp1` itself, so phase 4 keeps its place after phase 3. Phase 5 needs interrupts; the `cgem` decision is made (below).

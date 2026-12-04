@@ -4,6 +4,14 @@ All notable changes to this project will be documented in this file.
 
 ## [Unreleased]
 
+### Tested
+- Phase 7 on the Pi 5 with wires on the header. `rp1uart`: UART0 loop-back (pin 8 to 10) at 115200 baud, 100 of 100 rounds of 4096 bytes equal, no overruns, receive on interrupts, 409600 bytes within 0.04% of the wire time, 20 of 20 reload cycles. `rp1spi`: SPI0 loop-back (pin 19 to 21), 32 of 32 sizes and modes plus 8 of 8 through mmap, 1 to 50 MHz hold, CS0 and CS1 each fall once per transfer and only when selected, `cs` 4 gives `EINVAL`, 20 of 20 reload cycles. `rp1iic`: one device (an I2C port expander driving a character LCD) found at `0x27` in 100 of 100 scans, written and read back, also at 400 kHz.
+
+### Known limitations
+- `rp1spi`: 100 MHz (divider 2) does not hold: each received byte arrives one bit late; the RX sample delay is not set. 50 MHz is the highest rate that works.
+- `rp1iic`: the SCL rate at 100 and 400 kHz is not timed, and a read longer than one byte is not tried.
+- `rp1uart`: the PL011 peripheral id is not read.
+
 ## [0.1.0]
 
 First release. Seven modules for stock FreeBSD 15.1 GENERIC on a Raspberry Pi 5; every one of them was built, loaded and unloaded on the board with the fan running.
