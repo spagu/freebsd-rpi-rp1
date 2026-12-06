@@ -182,6 +182,21 @@ testTimeout(void)
 	CHECK(rp1spiTimeoutMs(0xffffffffu, 1) == 0xffffffffu);
 }
 
+static void
+testRxDelay(void)
+{
+	uint32_t reg = 7;
+
+	CHECK(rp1spiRxDelay(0, &reg) == 0 && reg == 0);
+	CHECK(rp1spiRxDelay(1, &reg) == 0 && reg == 1);
+	CHECK(rp1spiRxDelay(RP1SPI_RX_SAMPLE_DLY_MAX, &reg) == 0 &&
+	    reg == RP1SPI_RX_SAMPLE_DLY_MAX);
+	/* Out of range: refused, the old value stays. */
+	CHECK(rp1spiRxDelay(RP1SPI_RX_SAMPLE_DLY_MAX + 1, &reg) == -1 &&
+	    reg == RP1SPI_RX_SAMPLE_DLY_MAX);
+	CHECK(rp1spiRxDelay(0xffffffffu, &reg) == -1);
+}
+
 int
 main(void)
 {
@@ -195,5 +210,6 @@ main(void)
 	testLocate();
 	testSizes();
 	testTimeout();
+	testRxDelay();
 	return (CHECK_DONE("rp1spi_logic"));
 }

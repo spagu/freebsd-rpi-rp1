@@ -118,6 +118,31 @@ rp1spiIntrDetach(struct rp1spiSoftc *sc)
 	}
 }
 
+/*
+ * dev.spi.N.rxSampleDelay, also a loader tunable: clk_sys cycles the
+ * controller waits after its sampling edge before it samples MISO
+ * (RX_SAMPLE_DLY).  Used from the next transfer on; the running one
+ * keeps its value.
+ */
+static int
+rp1spiSysctlRxDelay(SYSCTL_HANDLER_ARGS)
+{
+	struct rp1spiSoftc *sc = arg1;
+	uint32_t cycles, reg;
+	int error;
+
+	cycles = sc->rxDelay;
+	error = sysctl_handle_32(oidp, &cycles, 0, req);
+	if (error != 0 || req->newptr == NULL)
+		return (error);
+	if (rp1spiRxDelay(cycles, &reg) != 0)
+		return (EINVAL);
+	mtx_lock(&sc->mtx);
+	sc->rxDelay = reg;
+	mtx_unlock(&sc->mtx);
+	return (0);
+}
+
 static void
 rp1spiSysctl(struct rp1spiSoftc *sc)
 {
@@ -135,6 +160,10 @@ rp1spiSysctl(struct rp1spiSoftc *sc)
 	    "Input clock of the baud divider");
 	SYSCTL_ADD_BOOL(ctx, list, OID_AUTO, "clkFallback", CTLFLAG_RD,
 	    &sc->clkFallback, 0, "Input clock is the typical rate, not read");
+	SYSCTL_ADD_PROC(ctx, list, OID_AUTO, "rxSampleDelay",
+	    CTLTYPE_U32 | CTLFLAG_RWTUN | CTLFLAG_MPSAFE, sc, 0,
+	    rp1spiSysctlRxDelay, "IU",
+	    "RX sample delay in clk_sys cycles (RX_SAMPLE_DLY, 0-255)");
 	SYSCTL_ADD_BOOL(ctx, list, OID_AUTO, "polled", CTLFLAG_RD,
 	    &sc->polled, 0, "No interrupt: transfers poll the FIFOs");
 	SYSCTL_ADD_U64(ctx, list, OID_AUTO, "transfers", CTLFLAG_RD,

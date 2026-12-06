@@ -102,6 +102,13 @@ bool		rp1spiLocate(uint32_t cmdSz, uint32_t idx, uint32_t *off);
 int		rp1spiCheckSizes(uint32_t txCmd, uint32_t rxCmd,
 		    uint32_t txData, uint32_t rxData);
 
+/*
+ * RX_SAMPLE_DLY for a delay of `cycles` clk_sys cycles: how long after
+ * its own sampling edge the controller samples MISO.  -1 above the
+ * field's maximum.
+ */
+int		rp1spiRxDelay(uint32_t cycles, uint32_t *reg);
+
 /* Milliseconds to wait for total frames at actualHz: twice the line time + 100. */
 uint32_t	rp1spiTimeoutMs(uint32_t total, uint32_t actualHz);
 

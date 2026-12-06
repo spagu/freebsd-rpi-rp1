@@ -9,7 +9,8 @@
  * clock id to generator, and the functions children call (rp1_bus.h).
  * rp1 reads every generator and writes only the enable bit, through
  * the block's SET and CLR aliases, of generators a child asks for, and
- * the whole generator only in rp1ClockStart(); it never writes clk_sys,
+ * the whole generator only in rp1ClockStart() and in the stop that
+ * mirrors it (rp1ClkStop()); it never writes clk_sys,
  * nor clk_pwm1 unless hw.rp1.pwm1=1 hands PWM1 to rp1pwm.  The rate
  * arithmetic is in rp1_clk_logic.c, the sysctls in rp1_sysctl.c.
  * docs/clocks.md.
@@ -69,6 +70,26 @@ rp1ClkAttach(struct rp1Softc *sc)
 }
 
 /*
+ * Stop generator gen (clear its enable bit) and, with restore, write back
+ * the words rp1ClockStart() found before it wrote the generator: the
+ * mirror of rp1ClockStart()'s writes, in reverse order.
+ */
+static void
+rp1ClkStop(struct rp1Softc *sc, int gen, bool restore)
+{
+	const uint32_t *old = sc->clkUse[gen].old;
+
+	bus_write_4(sc->clkRes, RP1_ALIAS_CLR + RP1_CLK_GEN_CTRL(gen),
+	    RP1_CLK_CTRL_ENABLE);
+	if (!restore)
+		return;
+	bus_write_4(sc->clkRes, RP1_CLK_GEN_DIV_FRAC(gen), old[2]);
+	bus_write_4(sc->clkRes, RP1_CLK_GEN_DIV_INT(gen), old[1]);
+	bus_write_4(sc->clkRes, RP1_CLK_GEN_CTRL(gen),
+	    old[0] & ~RP1_CLK_CTRL_ENABLE);
+}
+
+/*
  * Mirror of rp1ClkAttach().  Children are gone by now; a generator a
  * child left running that rp1 had started is stopped.
  */
@@ -80,10 +101,8 @@ rp1ClkDetach(struct rp1Softc *sc)
 	if (sc->clkRes != NULL) {
 		for (gen = 0; gen < RP1_CLK_GEN_COUNT; gen++) {
 			if (sc->clkUse[gen].refs != 0 && sc->clkUse[gen].ours)
-				bus_write_4(sc->clkRes, RP1_ALIAS_CLR +
-				    RP1_CLK_GEN_CTRL(gen), RP1_CLK_CTRL_ENABLE);
-			sc->clkUse[gen].refs = 0;
-			sc->clkUse[gen].ours = false;
+				rp1ClkStop(sc, gen, sc->clkUse[gen].saved);
+			memset(&sc->clkUse[gen], 0, sizeof(sc->clkUse[gen]));
 		}
 		bus_release_resource(sc->dev, sc->clkRes);
 		sc->clkRes = NULL;
@@ -149,7 +168,7 @@ int
 rp1ClockDisable(device_t child, u_int clock)
 {
 	struct rp1Softc *sc;
-	bool clear;
+	bool clear, restore;
 	int error, gen;
 
 	error = rp1ClkLookup(child, clock, &sc, &gen);
@@ -158,17 +177,18 @@ rp1ClockDisable(device_t child, u_int clock)
 	if (error != 0)
 		return (error);
 	mtx_lock(&sc->clkMtx);
-	error = rp1ClkDisableStep(&sc->clkUse[gen], &clear);
+	error = rp1ClkDisableStep(&sc->clkUse[gen], &clear, &restore);
 	if (error == 0 && clear)
-		bus_write_4(sc->clkRes, RP1_ALIAS_CLR + RP1_CLK_GEN_CTRL(gen),
-		    RP1_CLK_CTRL_ENABLE);
+		rp1ClkStop(sc, gen, restore);
 	mtx_unlock(&sc->clkMtx);
 	return (error);
 }
 
 /*
- * Not counted, and never stopped by rp1: clk_pwm1 drives the fan, which
- * must keep running after every module is unloaded.
+ * clk_pwm1 is not counted and never stopped by rp1: it drives the fan,
+ * which must keep running after every module is unloaded.  Any other
+ * generator counts one user, as rp1ClockEnable() does; the caller's
+ * rp1ClockDisable() stops it, or rp1's detach, if rp1 wrote it here.
  */
 int
 rp1ClockStart(device_t child, u_int clock, uint64_t hz)
@@ -199,6 +219,8 @@ rp1ClockStart(device_t child, u_int clock, uint64_t hz)
 		bus_write_4(sc->clkRes, RP1_CLK_GEN_CTRL(gen),
 		    want[0] | RP1_CLK_CTRL_ENABLE);
 	}
+	if (error == 0 && !rp1ClkStartKept(gen))
+		rp1ClkStartUse(&sc->clkUse[gen], write, cur);
 	mtx_unlock(&sc->clkMtx);
 	return (error);
 }

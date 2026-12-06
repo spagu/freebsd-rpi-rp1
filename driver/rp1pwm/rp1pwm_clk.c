@@ -24,10 +24,12 @@
 #include "rp1pwm_var.h"
 
 /*
- * PWM0: count a user of clk_pwm0 if rp1 knows its generator.  PWM1: set
- * clk_pwm1 to the rate rp1fan always used and leave it running for
+ * PWM0: start clk_pwm0 from the crystal at RP1PWM_PWM0_HZ if rp1 knows
+ * its generator; rp1 counts it, and rp1pwmClockDetach() stops it.  PWM1:
+ * set clk_pwm1 to the rate rp1fan always used and leave it running for
  * good, the fan needs it; rp1 allows it because hw.rp1.pwm1=1 made this
- * child.  Then the rate, or the fallback when rp1 cannot give one.
+ * child.  A generator already running with other words is kept.  Then
+ * the rate, or the fallback when rp1 cannot give one.
  */
 void
 rp1pwmClockAttach(struct rp1pwmSoftc *sc)
@@ -39,16 +41,16 @@ rp1pwmClockAttach(struct rp1pwmSoftc *sc)
 	hz = 0;
 	if (sc->instance == RP1PWM_PWM0) {
 		clk = RP1_CLK_PWM0;
-		error = rp1ClockEnable(sc->dev, clk);
+		error = rp1ClockStart(sc->dev, clk, RP1PWM_PWM0_HZ);
 		sc->clockEnabled = error == 0;
 	} else {
 		clk = RP1_CLK_PWM1;
 		error = rp1ClockStart(sc->dev, clk, RP1PWM_PWM1_HZ);
-		if (error == EBUSY)
-			device_printf(sc->dev, "clk_pwm1 already runs with "
-			    "other settings; kept\n");
 	}
-	if (error != 0 && error != EBUSY && error != ENOENT)
+	if (error == EBUSY)
+		device_printf(sc->dev, "clk_pwm%u already runs with other "
+		    "settings; kept\n", sc->instance);
+	else if (error != 0 && error != ENOENT)
 		device_printf(sc->dev, "clock not started: %d\n", error);
 	error = rp1ClockRate(sc->dev, clk, &hz);
 	sc->clockHz = rp1pwmRate(sc->instance, error, hz,
@@ -73,7 +75,10 @@ rp1pwmSysctlAttach(struct rp1pwmSoftc *sc)
 	    &sc->instance, 0, "RP1 PWM block (0 or 1)");
 }
 
-/* Mirror of rp1pwmClockAttach(); clk_pwm1 is left running. */
+/*
+ * Mirror of rp1pwmClockAttach(): clk_pwm0's user goes, so rp1 stops it
+ * if it started it; clk_pwm1 is left running.
+ */
 void
 rp1pwmClockDetach(struct rp1pwmSoftc *sc)
 {

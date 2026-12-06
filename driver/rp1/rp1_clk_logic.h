@@ -26,10 +26,15 @@
 /* No generator known for a clock id. */
 #define	RP1_CLK_GEN_NONE	(-1)
 
-/* Use count of one generator; rp1 stops it only if it started it. */
+/*
+ * Use count of one generator; rp1 stops it only if it started it, and
+ * puts back the words rp1ClockStart() found when it wrote the generator.
+ */
 struct rp1ClkUse {
 	uint32_t	refs;
 	bool		ours;	/* off when first enabled, so rp1 started it */
+	bool		saved;	/* old holds the words before rp1ClockStart() */
+	uint32_t	old[3];	/* CTRL, DIV_INT, DIV_FRAC */
 };
 
 /* True when CTRL has the enable bit set. */
@@ -82,13 +87,31 @@ int		rp1ClkDivider(uint64_t parentHz, uint64_t hz, uint32_t *divInt,
 int		rp1ClkStartStep(const uint32_t cur[3], const uint32_t want[3],
 		    bool *write);
 
+/*
+ * True for a generator rp1ClockStart() neither counts nor ever stops:
+ * clk_pwm1, which drives the fan after every module is unloaded.
+ */
+bool		rp1ClkStartKept(int gen);
+
+/*
+ * One more user after rp1ClockStart() returned 0 for a generator it does
+ * count: wrote says it wrote the generator, cur the words it found then.
+ * The first user decides, as in rp1ClkEnableStep(): rp1 stops the
+ * generator at the last disable only when it wrote it, and then puts
+ * cur back.
+ */
+void		rp1ClkStartUse(struct rp1ClkUse *use, bool wrote,
+		    const uint32_t cur[3]);
+
 /* One more user; true when the caller must set the enable bit. */
 bool		rp1ClkEnableStep(struct rp1ClkUse *use, bool hwOn);
 
 /*
- * One user less: EINVAL without a user, otherwise 0 and *clear true
- * when the caller must clear the enable bit.
+ * One user less: EINVAL without a user, otherwise 0, *clear true when
+ * the caller must clear the enable bit and *restore true when it must
+ * then write back use->old (only with *clear).
  */
-int		rp1ClkDisableStep(struct rp1ClkUse *use, bool *clear);
+int		rp1ClkDisableStep(struct rp1ClkUse *use, bool *clear,
+		    bool *restore);
 
 #endif /* _RP1_CLK_LOGIC_H_ */

@@ -6,7 +6,8 @@
 
 /*
  * State shared by rp1eth.c (newbus, module), rp1eth_cfg.c (the eth_cfg
- * wrapper) and rp1eth_of.c (the Open Firmware node lent to cgem(4)).
+ * wrapper), rp1eth_mac.c (the MAC address) and rp1eth_of.c (the Open
+ * Firmware node lent to cgem(4)).
  * Kernel only; needs <sys/param.h>, <sys/bus.h> and
  * <dev/ofw/ofw_bus.h> first.
  *
@@ -26,6 +27,9 @@ struct rp1ethState {
 	struct rp1ethCfgPlan	plan;		/* written to eth_cfg */
 	bool			planApplied;
 	device_t		gpioDev;	/* rp1gpio, PHY out of reset */
+	bool			macWritten;	/* hw.rp1eth.ether written */
+	uint32_t		macBottom;	/* SPEC_ADDR pair as found */
+	uint32_t		macTop;
 };
 
 /*
@@ -55,6 +59,10 @@ void	rp1ethCfgDetach(device_t dev, struct rp1ethState *st);
 /* The PHY reset (rp1eth_cfg.c); out is safe after any in. */
 void	rp1ethPhyResetRelease(device_t dev, struct rp1ethState *st);
 void	rp1ethPhyResetAssert(device_t dev, struct rp1ethState *st);
+
+/* The MAC address (rp1eth_mac.c); detach is safe after any attach. */
+void	rp1ethMacAttach(device_t dev, struct rp1ethState *st);
+void	rp1ethMacDetach(device_t dev, struct rp1ethState *st);
 
 /* The OF node (rp1eth_of.c); return is safe after any lend. */
 int	rp1ethOfLend(device_t dev, const char *phyMode, struct rp1ethOf *of);

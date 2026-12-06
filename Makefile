@@ -59,5 +59,6 @@ clean:
 	cd tests && $(MAKE) clean
 	-cd driver && $(MAKE) clean
 	-cd tools/rp1peek && $(MAKE) clean
+	-cd tools/spilb && $(MAKE) clean
 
 .PHONY: help test coverage buildcheck modules install load unload status clean

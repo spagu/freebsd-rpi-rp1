@@ -44,6 +44,7 @@
 #define	RP1SPI_ICR		0x48	/* clear all (read) */
 #define	RP1SPI_VERSION_REG	0x5c	/* SSI_VERSION_ID */
 #define	RP1SPI_DR		0x60	/* data register (FIFO window) */
+#define	RP1SPI_RX_SAMPLE_DLY	0xf0	/* RX sample delay, clk_sys cycles */
 
 /* SSI_VERSION_ID of v4.02a: the ASCII of "402*" [U]. */
 #define	RP1SPI_VERSION_ID	0x3430322au
@@ -70,6 +71,9 @@
 #define	RP1SPI_INT_RXF		(1u << 4)	/* RX level > threshold */
 #define	RP1SPI_INT_ERRORS	(RP1SPI_INT_TXO | RP1SPI_INT_RXU | \
 				    RP1SPI_INT_RXO)
+
+/* RX_SAMPLE_DLY: the delay field, bits 7:0. */
+#define	RP1SPI_RX_SAMPLE_DLY_MAX	0xffu
 
 /* Highest even BAUDR value: the field is 16 bits, bit 0 is ignored [U]. */
 #define	RP1SPI_BAUDR_MAX	0xfffeu

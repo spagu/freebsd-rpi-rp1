@@ -54,6 +54,8 @@ rp1spiHwQuiesce(struct rp1spiSoftc *sc)
 	RP1SPI_WRITE(sc, RP1SPI_IMR, 0);
 	RP1SPI_WRITE(sc, RP1SPI_SER, 0);
 	RP1SPI_WRITE(sc, RP1SPI_SSIENR, 0);
+	/* Back to the reset value; rp1spiStart() sets the delay again. */
+	RP1SPI_WRITE(sc, RP1SPI_RX_SAMPLE_DLY, 0);
 	(void)RP1SPI_READ(sc, RP1SPI_ICR);
 }
 
@@ -172,6 +174,7 @@ rp1spiStart(struct rp1spiSoftc *sc, uint32_t ctrlr0, uint32_t div,
 	RP1SPI_WRITE(sc, RP1SPI_IMR, 0);
 	RP1SPI_WRITE(sc, RP1SPI_CTRLR0, ctrlr0);
 	RP1SPI_WRITE(sc, RP1SPI_BAUDR, div);
+	RP1SPI_WRITE(sc, RP1SPI_RX_SAMPLE_DLY, sc->rxDelay);
 	RP1SPI_WRITE(sc, RP1SPI_TXFTLR, rp1spiTxThreshold(sc->depth));
 	RP1SPI_WRITE(sc, RP1SPI_RXFTLR, 0);
 	RP1SPI_WRITE(sc, RP1SPI_SER, csMask);

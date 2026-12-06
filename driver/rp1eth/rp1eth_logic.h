@@ -113,4 +113,45 @@ enum rp1ethOfRoute {
 enum rp1ethOfRoute rp1ethOfRouteGet(bool ofInUse, bool loaderDtb,
 	    bool kassert);
 
+/*
+ * The MAC address.  Nothing before the OS writes SPEC_ADDR on the Pi 5
+ * and no firmware table on this board carries the board's address
+ * (docs/ethernet.md), so the only source rp1eth adds is the loader
+ * tunable hw.rp1eth.ether.  Without it cgem(4) keeps what SPEC_ADDR holds
+ * or picks a random address (sys/dev/cadence/if_cgem.c:244-290).
+ */
+#define	RP1ETH_ETHER_LEN	6
+#define	RP1ETH_ETHER_STRLEN	17		/* "xx:xx:xx:xx:xx:xx" */
+
+/*
+ * Parse hw.rp1eth.ether: exactly six groups of two hexadecimal digits,
+ * either case, separated by ':' and nothing else.  0 and the address in
+ * mac; EINVAL for any other form; EADDRNOTAVAIL for the all-zero
+ * address (cgem would take it as "no address") or a multicast one
+ * (bit 0 of the first octet set), which no station may use.
+ */
+int	rp1ethEtherParse(const char *s, uint8_t mac[RP1ETH_ETHER_LEN]);
+
+/*
+ * The SPEC_ADDR register pair of the GEM for `mac`, in the byte order
+ * cgem(4) reads and writes them (if_cgem.c:251-258, 281-283): octets 0-3
+ * in bottom, 0 the lowest byte; octets 4-5 in the low half of top.
+ */
+/*
+ * Where the address comes from.  TUNABLE: hw.rp1eth.ether is set and
+ * parsed (`error` 0); rp1eth writes it to SPEC_ADDR before cgem's attach.
+ * FOUND: anything else (unset, or refused with a message); SPEC_ADDR is
+ * left alone, so cgem uses what an earlier attach left there, or a
+ * random address, as without rp1eth's help.
+ */
+enum rp1ethEtherSource {
+	RP1ETH_ETHER_TUNABLE,
+	RP1ETH_ETHER_FOUND
+};
+
+enum rp1ethEtherSource rp1ethEtherSourceGet(bool tunableSet, int error);
+
+void	rp1ethEtherToSpec(const uint8_t mac[RP1ETH_ETHER_LEN],
+	    uint32_t *bottom, uint32_t *top);
+
 #endif /* _RP1ETH_LOGIC_H_ */

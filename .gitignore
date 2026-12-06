@@ -23,6 +23,7 @@ opt_*.h
 *.gcov
 /tests/build/
 /tests/test_*_logic
+/tools/spilb/spilb
 
 # Editor and OS files
 .DS_Store

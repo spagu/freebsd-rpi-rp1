@@ -31,10 +31,16 @@
 #define	RP1PWM_PWM1_HZ		6144000u
 
 /*
- * Rate assumed when rp1 cannot give one (clk_pwm0 not mapped): the
- * crystal, 50 MHz (RP1 datasheet 2.5).  That clk_pwm0 runs at it is [U].
+ * clk_pwm0 as rp1pwm starts it: the 50 MHz crystal (RP1 datasheet 2.5)
+ * with divider 1, the source and divider clk_uart runs with [M].
  */
-#define	RP1PWM_FALLBACK_HZ	50000000u
+#define	RP1PWM_PWM0_HZ		50000000u
+
+/*
+ * Rate assumed when rp1 cannot give one (clk_pwm0 not mapped): the rate
+ * rp1pwm would start it at.  That clk_pwm0 runs at it then is [U].
+ */
+#define	RP1PWM_FALLBACK_HZ	RP1PWM_PWM0_HZ
 
 #define	RP1PWM_NS_PER_SEC	1000000000u
 

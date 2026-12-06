@@ -22,7 +22,7 @@ struct rp1pwmSoftc {
 	u_int		instance;	/* RP1PWM_PWM0 or RP1PWM_PWM1 */
 	uint64_t	clockHz;	/* clk_pwm as used for ns <-> ticks */
 	bool		clockKnown;	/* false: the fallback rate */
-	bool		clockEnabled;	/* rp1ClockEnable() to undo */
+	bool		clockEnabled;	/* clk_pwm0 started: rp1ClockDisable() */
 	uint32_t	ours;		/* channels this driver turned on */
 	u_int		holds;		/* rp1pwmAcquire(), under the list lock */
 };

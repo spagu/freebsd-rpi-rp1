@@ -6,7 +6,8 @@
 
 /*
  * Kernel-independent parts of rp1eth (rp1eth_logic.h): PHY modes, the
- * eth_cfg plan and the OF route.  The blob is built in rp1eth_fdt.c.
+ * eth_cfg plan, the OF route and the hw.rp1eth.ether address.  The blob
+ * is built in rp1eth_fdt.c.
  */
 
 #ifdef _KERNEL
@@ -103,4 +104,60 @@ rp1ethOfRouteGet(bool ofInUse, bool loaderDtb, bool kassert)
 	if (loaderDtb)
 		return (RP1ETH_OF_SWAP);
 	return (RP1ETH_OF_NODTB);
+}
+
+/* Value of one hexadecimal digit, or -1. */
+static int
+hexDigit(char c)
+{
+
+	if (c >= '0' && c <= '9')
+		return (c - '0');
+	if (c >= 'a' && c <= 'f')
+		return (c - 'a' + 10);
+	if (c >= 'A' && c <= 'F')
+		return (c - 'A' + 10);
+	return (-1);
+}
+
+int
+rp1ethEtherParse(const char *s, uint8_t mac[RP1ETH_ETHER_LEN])
+{
+	uint8_t m[RP1ETH_ETHER_LEN];
+	int hi, lo, i;
+
+	if (s == NULL || strlen(s) != RP1ETH_ETHER_STRLEN)
+		return (EINVAL);
+	for (i = 0; i < RP1ETH_ETHER_LEN; i++, s += 3) {
+		hi = hexDigit(s[0]);
+		lo = hexDigit(s[1]);
+		if (hi < 0 || lo < 0)
+			return (EINVAL);
+		if (i < RP1ETH_ETHER_LEN - 1 && s[2] != ':')
+			return (EINVAL);
+		m[i] = (uint8_t)(hi << 4 | lo);
+	}
+	if ((m[0] & 0x01) != 0 ||
+	    (m[0] | m[1] | m[2] | m[3] | m[4] | m[5]) == 0)
+		return (EADDRNOTAVAIL);
+	memcpy(mac, m, sizeof(m));
+	return (0);
+}
+
+enum rp1ethEtherSource
+rp1ethEtherSourceGet(bool tunableSet, int error)
+{
+
+	return (tunableSet && error == 0 ? RP1ETH_ETHER_TUNABLE :
+	    RP1ETH_ETHER_FOUND);
+}
+
+void
+rp1ethEtherToSpec(const uint8_t mac[RP1ETH_ETHER_LEN], uint32_t *bottom,
+    uint32_t *top)
+{
+
+	*bottom = (uint32_t)mac[3] << 24 | (uint32_t)mac[2] << 16 |
+	    (uint32_t)mac[1] << 8 | mac[0];
+	*top = (uint32_t)mac[5] << 8 | mac[4];
 }

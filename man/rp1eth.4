@@ -3,7 +3,7 @@
 .\"
 .\" Copyright (c) 2026 spagu
 .\"
-.Dd December 3, 2026
+.Dd December 6, 2026
 .Dt RP1ETH 4
 .Os
 .Sh NAME
@@ -90,6 +90,24 @@ or
 .It Va hw.rp1eth.txclkdelay
 Transmit clock delay of the wrapper: \-1 leaves it as found (default),
 0 turns it off, 1 on.
+.It Va hw.rp1eth.ether
+The station address given to
+.Xr cgem 4 ,
+as
+.Dq xx:xx:xx:xx:xx:xx .
+The firmware of the Raspberry Pi 5 hands the operating system no MAC
+address, so without this tunable
+.Xr cgem 4
+picks a random address at the first attach after boot.
+A malformed, all-zero or multicast value is ignored with a console
+message.
+Set it in
+.Xr loader.conf 5 ,
+or with
+.Xr kenv 1
+before
+.Xr kldload 8 .
+Detach puts back the address registers as found.
 .El
 .Sh DIAGNOSTICS
 .Bl -diag
@@ -129,7 +147,10 @@ with
 to give it one.
 .Pp
 Nothing before the operating system sets a MAC address; the first attach
-after boot picks a random one.
+after boot picks a random one unless
+.Va hw.rp1eth.ether
+is set.
+That tunable has not been run on the board yet.
 Which side adds the RGMII delays, and which RP1 clocks feed the MAC, have
 not been checked; the defaults carry 1000BASE-T traffic.
 .Sh BUGS

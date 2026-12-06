@@ -30,6 +30,7 @@ struct rp1spiSoftc {
 	uint32_t		depth;		/* FIFO depth, frames */
 	uint64_t		clkHz;		/* input clock of the divider */
 	bool			clkFallback;	/* clkHz is the typical rate */
+	uint32_t		rxDelay;	/* RX_SAMPLE_DLY value, under mtx */
 
 	/* One transfer at a time; all below under mtx. */
 	bool			busy;		/* a transfer owns the block */

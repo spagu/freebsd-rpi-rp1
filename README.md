@@ -44,9 +44,9 @@ Loading changes nothing in the fan's PWM channel; after any unload the fan keeps
 
 | Command | Needs | Does |
 | --- | --- | --- |
-| `make test` | a C compiler | host tests of the 11 `driver/*/*_logic.c` files and `tools/rp1peek` |
+| `make test` | a C compiler | host tests of the 11 `driver/*/*_logic.c` files, `tools/rp1peek`, `tools/spilb` and the `SRCS` parser of `tools/buildcheck.sh` |
 | `make coverage` | a C compiler, gcov | the same, fails below 98% of lines in a file (now 100%) |
-| `make buildcheck` | clang or Docker, FreeBSD 15.1 sources in `FBSD_SRC` | syntax check of the 37 kernel files against the 15.1 headers |
+| `make buildcheck` | clang or Docker, FreeBSD 15.1 sources in `FBSD_SRC` | syntax check of the 38 kernel files against the 15.1 headers, each module with only the `*_if.h` headers of its own `SRCS` |
 
 ## Status
 

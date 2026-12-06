@@ -4,10 +4,21 @@ All notable changes to this project will be documented in this file.
 
 ## [Unreleased]
 
+### Added
+- `rp1eth`: loader tunable `hw.rp1eth.ether` sets `cgem0`'s MAC address (the Pi 5 firmware hands over none); strictly parsed, zero and multicast refused, the address registers as found put back at detach. Not yet run on the board.
+- `rp1spi`: sysctl and loader tunable `dev.spi.N.rxSampleDelay` (DW_apb_ssi RX_SAMPLE_DLY, 0 to 255 `clk_sys` cycles, default 0) for the one-bit receive shift at 100 MHz. The register offset is unverified and no value has been tried on the board.
+- `tools/spilb`: SPI loop-back tool for spigen(4) (MOSI wired to MISO), with argument checks and a host-tested logic file. The ioctl part has not been compiled on FreeBSD yet.
+
+### Changed
+- `rp1`: `rp1ClockStart` counts users for every clock except `clk_pwm1`; the last `rp1ClockDisable` (or detach) stops a generator it started and restores its previous words. `rp1pwm` starts `clk_pwm0` from the crystal at 50 MHz instead of only enabling it; the generator stays unmapped until measured. Not yet run on the board.
+- `tools/buildcheck.sh`: each module is compiled with only the `*_if.h` headers listed in its `SRCS`, and with `FDT` defined as in GENERIC, so a missing interface header is caught on the host; `--headers` lists them; `tests/test_buildcheck.sh` covers the `SRCS` parser.
+
 ### Tested
+- Banks 1 and 2 of `rp1gpio` end where documented: entries past 5 and 19 read zero without a bus fault, as do entries 28 to 31 of bank 0.
 - Phase 7 on the Pi 5 with wires on the header. `rp1uart`: UART0 loop-back (pin 8 to 10) at 115200 baud, 100 of 100 rounds of 4096 bytes equal, no overruns, receive on interrupts, 409600 bytes within 0.04% of the wire time, 20 of 20 reload cycles. `rp1spi`: SPI0 loop-back (pin 19 to 21), 32 of 32 sizes and modes plus 8 of 8 through mmap, 1 to 50 MHz hold, CS0 and CS1 each fall once per transfer and only when selected, `cs` 4 gives `EINVAL`, 20 of 20 reload cycles. `rp1iic`: one device (an I2C port expander driving a character LCD) found at `0x27` in 100 of 100 scans, written and read back, also at 400 kHz.
 
 ### Known limitations
+- Reading physical address `0x1f0000` through `/dev/mem` hangs the Pi 5 (seen once, while looking for the firmware's device tree); nothing in this repository does that.
 - `rp1spi`: 100 MHz (divider 2) does not hold: each received byte arrives one bit late; the RX sample delay is not set. 50 MHz is the highest rate that works.
 - `rp1iic`: the SCL rate at 100 and 400 kHz is not timed, and a read longer than one byte is not tried.
 - `rp1uart`: the PL011 peripheral id is not read.

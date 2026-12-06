@@ -252,12 +252,14 @@ Phases 3 and 4 on the Pi 5, `rp1fan` running, no wire on the header. All **[M]**
 - **GPIO32 is the Ethernet PHY reset, active low.** The firmware leaves it undriven with its pad's pull-down on (`0xd6`), which holds the PHY in reset: `cgem` finds no PHY. Driven high through `gpioctl`, the PHY answers at MDIO address 1 ([ethernet.md](ethernet.md)).
 - **Edge counting (phase 4).** On GPIO17 as output, edge detection on its own pad: 100 rising edges for 100 pulses with `edge=1`, 100 for 100 toggles with `edge=3`, 50 for 50 pulses with `edge=2`, none after `edge=0`; `dev.rp1.0.intr.0.count` 250, no strays. The same with `hw.rp1.iack=1`. Also on GPIO12 in the PWM function and on GPIO14 as UART TX, GPIO11 as SPI clock ([uart.md](uart.md), [spi.md](spi.md)): the pad input follows any function.
 
+- **End of banks 1 and 2.** Read past the documented end with `rp1peek` (ranges widened for the test): bank 1 entries 6 to 15 and bank 2 entries 20 to 31 read STATUS 0 and CTRL 0, without a bus fault, whereas every implemented entry reads CTRL `0x1f` or `0x9f` or a function value **[M]**. Bank 0 entries 28 to 31 read the same, so the zeros mark "no pin". Banks 1 and 2 therefore hold 6 and 20 entries **[M]**.
+
 ## Open items
 
 | Item | Check |
 | --- | --- |
 | RIO `0x08` and `0x0c` (NOSYNC_IN, SYNC_IN, which is which) | both read the same in every dump; a fast input change would tell |
-| End of banks 1 and 2 | read one entry past entries 5 and 19 |
+| GPIO numbering of banks 1 and 2 (28 + entry, 34 + entry) | a write on one pin of each bank seen on the matching header or board net |
 | Pin 44 as power LED, polarity | step 9 with the owner watching |
 | GPIO29 input level | changes between reads with nothing written to it (below); what drives it |
 | Fan tach path | read PWM1 + `0x3c` at two fan speeds |

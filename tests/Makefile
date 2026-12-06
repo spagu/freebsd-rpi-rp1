@@ -13,28 +13,31 @@
 #   test_rp1uart_logic    driver/rp1uart/rp1uart_logic.c (instances, rclk)
 #   test_rp1pwm_logic     driver/rp1pwm/rp1pwm_logic.c (ns/ticks, register words)
 #   test_rp1eth_logic     driver/rp1eth/rp1eth_logic.c, rp1eth_fdt.c (eth_cfg,
-#                         OF route, device tree blob)
+#                         OF route, device tree blob; hw.rp1eth.ether in
+#                         test_rp1eth_mac.c)
 #   test_rp1iic_logic     driver/rp1iic/rp1iic_logic.c (speed, SCL counts)
 #   test_rp1peek_logic    tools/rp1peek/rp1peek_logic.c (ranges, dump lines)
+#   test_spilb_logic      tools/spilb/spilb_logic.c (arguments, pattern, report)
 #
 # `make coverage` fails when a file is below 98% of its lines.
 
 CC ?=		cc
 DRIVER =	../driver
 PEEK =		../tools/rp1peek
+SPILB =		../tools/spilb
 TESTFLAGS =	-std=c11 -Wall -Wextra -Werror -O0 -g --coverage \
 		-I$(DRIVER)/include -I$(DRIVER)/rp1 -I$(DRIVER)/rp1gpio \
 		-I$(DRIVER)/rp1spi -I$(DRIVER)/rp1uart -I$(DRIVER)/rp1iic \
-		-I$(DRIVER)/rp1pwm -I$(DRIVER)/rp1eth -I$(PEEK)
+		-I$(DRIVER)/rp1pwm -I$(DRIVER)/rp1eth -I$(PEEK) -I$(SPILB)
 # Measured logic files; test_<name> is the program for each.
 LOGIC =		rp1_logic rp1_clk_logic rp1_intr_logic rp1_child_logic \
 		rp1gpio_logic rp1gpio_state_logic rp1spi_logic rp1uart_logic rp1iic_logic rp1pwm_logic \
-		rp1eth_logic rp1peek_logic
+		rp1eth_logic rp1peek_logic spilb_logic
 TESTS =		test_rp1_logic test_rp1_clk_logic test_rp1_intr_logic \
 		test_rp1_child_logic test_rp1gpio_logic \
 		test_rp1gpio_state_logic test_rp1spi_logic \
 		test_rp1uart_logic test_rp1iic_logic test_rp1pwm_logic \
-		test_rp1eth_logic test_rp1peek_logic
+		test_rp1eth_logic test_rp1peek_logic test_spilb_logic
 RP1H =		check.h $(DRIVER)/rp1/rp1_reg.h $(DRIVER)/include/rp1_bus.h
 
 all: test
@@ -107,19 +110,26 @@ test_rp1pwm_logic: test_rp1pwm_logic.c check.h \
 	$(CC) $(TESTFLAGS) -o test_rp1pwm_logic test_rp1pwm_logic.c \
 	    $(DRIVER)/rp1pwm/rp1pwm_logic.c
 
-test_rp1eth_logic: test_rp1eth_logic.c check.h \
+test_rp1eth_logic: test_rp1eth_logic.c test_rp1eth_mac.c check.h \
     $(DRIVER)/rp1eth/rp1eth_logic.c $(DRIVER)/rp1eth/rp1eth_fdt.c \
     $(DRIVER)/rp1eth/rp1eth_logic.h $(DRIVER)/rp1eth/rp1eth_reg.h
 	$(CC) $(TESTFLAGS) -o test_rp1eth_logic test_rp1eth_logic.c \
-	    $(DRIVER)/rp1eth/rp1eth_logic.c $(DRIVER)/rp1eth/rp1eth_fdt.c
+	    test_rp1eth_mac.c $(DRIVER)/rp1eth/rp1eth_logic.c \
+	    $(DRIVER)/rp1eth/rp1eth_fdt.c
 
 test_rp1peek_logic: test_rp1peek_logic.c $(RP1H) $(PEEK)/rp1peek_logic.c \
     $(PEEK)/rp1peek_logic.h
 	$(CC) $(TESTFLAGS) -o test_rp1peek_logic test_rp1peek_logic.c \
 	    $(PEEK)/rp1peek_logic.c
 
+test_spilb_logic: test_spilb_logic.c check.h $(SPILB)/spilb_logic.c \
+    $(SPILB)/spilb_logic.h
+	$(CC) $(TESTFLAGS) -o test_spilb_logic test_spilb_logic.c \
+	    $(SPILB)/spilb_logic.c
+
 test: $(TESTS)
 	for l in $(LOGIC); do ./test_$$l || exit 1; done
+	sh test_buildcheck.sh
 
 coverage: test
 	for l in $(LOGIC); do sh coverage.sh test_$$l $$l || exit 1; done

@@ -4,7 +4,10 @@
  * Copyright (c) 2026 spagu
  */
 
-/* Host tests for driver/rp1eth/rp1eth_logic.c and rp1eth_fdt.c. */
+/*
+ * Host tests for driver/rp1eth/rp1eth_logic.c and rp1eth_fdt.c; the
+ * hw.rp1eth.ether part is in test_rp1eth_mac.c.
+ */
 
 #include <errno.h>
 #include <string.h>
@@ -12,6 +15,8 @@
 #include "check.h"
 #include "rp1eth_logic.h"
 #include "rp1eth_reg.h"
+
+int	testEther(void);	/* test_rp1eth_mac.c */
 
 static uint32_t
 get32(const uint8_t *p)
@@ -223,5 +228,6 @@ main(void)
 	testPlanReset();
 	testPlanWorst();
 	testOfRoute();
+	checkFailures += testEther();
 	return (CHECK_DONE("test_rp1eth_logic"));
 }

@@ -125,23 +125,47 @@ rp1ClkStartStep(const uint32_t cur[3], const uint32_t want[3], bool *write)
 }
 
 bool
+rp1ClkStartKept(int gen)
+{
+
+	return (gen == RP1_CLK_GEN_PWM1);
+}
+
+void
+rp1ClkStartUse(struct rp1ClkUse *use, bool wrote, const uint32_t cur[3])
+{
+	int i;
+
+	if (use->refs++ != 0)
+		return;
+	use->ours = wrote;
+	use->saved = wrote;
+	for (i = 0; i < 3; i++)
+		use->old[i] = wrote ? cur[i] : 0;
+}
+
+bool
 rp1ClkEnableStep(struct rp1ClkUse *use, bool hwOn)
 {
 
 	if (use->refs++ != 0)
 		return (false);
 	use->ours = !hwOn;
+	use->saved = false;
 	return (use->ours);
 }
 
 int
-rp1ClkDisableStep(struct rp1ClkUse *use, bool *clear)
+rp1ClkDisableStep(struct rp1ClkUse *use, bool *clear, bool *restore)
 {
 
 	if (use->refs == 0)
 		return (EINVAL);
 	*clear = --use->refs == 0 && use->ours;
-	if (use->refs == 0)
+	*restore = *clear && use->saved;
+	if (use->refs == 0) {
 		use->ours = false;
+		use->saved = false;
+	}
 	return (0);
 }

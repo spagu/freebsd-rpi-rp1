@@ -3,7 +3,7 @@
 .\"
 .\" Copyright (c) 2026 spagu
 .\"
-.Dd January 1, 2026
+.Dd December 6, 2026
 .Dt RP1SPI 4
 .Os
 .Sh NAME
@@ -61,6 +61,12 @@ FIFO depth in frames, probed at attach.
 Input clock of the baud divider.
 .It Va dev.spi.N.clkFallback
 1 when the input clock is the typical 200 MHz, not a value read from the chip.
+.It Va dev.spi.N.rxSampleDelay
+Receive sample delay in clk_sys cycles (RX_SAMPLE_DLY), 0 to 255,
+default 0.
+Raise it when received bytes arrive shifted by one bit at high clock
+rates.
+Also a loader tunable; a change applies from the next transfer.
 .It Va dev.spi.N.polled
 1 when transfers poll instead of using the interrupt.
 .It Va dev.spi.N.transfers , dev.spi.N.failures , dev.spi.N.timeouts
@@ -91,6 +97,9 @@ not print it.
 The registers a transfer needs work on the board; the rest are unverified.
 .It
 At 100 MHz (divider 2) every received byte arrives one bit late: the
-receive sample delay is not set.
-The highest rate that holds in a loop-back is 50 MHz.
+receive sample delay is 0 by default.
+.Va dev.spi.N.rxSampleDelay
+sets it; its register offset and the value that makes 100 MHz hold have
+not been checked on the board.
+The highest rate that holds in a loop-back without it is 50 MHz.
 .El

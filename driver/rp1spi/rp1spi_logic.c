@@ -151,6 +151,16 @@ rp1spiCheckSizes(uint32_t txCmd, uint32_t rxCmd, uint32_t txData,
 	return (0);
 }
 
+int
+rp1spiRxDelay(uint32_t cycles, uint32_t *reg)
+{
+
+	if (cycles > RP1SPI_RX_SAMPLE_DLY_MAX)
+		return (-1);
+	*reg = cycles;
+	return (0);
+}
+
 uint32_t
 rp1spiTimeoutMs(uint32_t total, uint32_t actualHz)
 {

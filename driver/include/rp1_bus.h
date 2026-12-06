@@ -129,10 +129,12 @@ int	rp1ClockDisable(device_t child, u_int clock);
 
 /*
  * Set a stopped generator to hz from the 50 MHz crystal and start it.
- * Not counted and never stopped by rp1: for a clock that must outlive
- * its user (clk_pwm1, the fan).  0 also when it already runs with the
- * same words; EBUSY when it runs with others; EINVAL for a rate the
- * divider cannot give; other errors as above.
+ * 0 also when it already runs with the same words; EBUSY when it runs
+ * with others; EINVAL for a rate the divider cannot give; other errors
+ * as above.  clk_pwm1 is not counted and never stopped by rp1: it must
+ * outlive its user (the fan).  Any other clock counts one user like
+ * rp1ClockEnable(): undo it with rp1ClockDisable(), which stops the
+ * generator and puts back its old words if rp1ClockStart() wrote them.
  */
 int	rp1ClockStart(device_t child, u_int clock, uint64_t hz);
 

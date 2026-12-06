@@ -69,7 +69,7 @@ CLKGEN speed comes from the MAC unless `SPEED_OVERRIDE_EN` is set (Table 139), s
 ## Clocks, MAC address, PHY, DMA
 
 - **Clocks.** Which `clocks_main` generator feeds the MAC's bus and time-stamp clocks is **[U]** ([clocks.md](clocks.md)); the contract has no clock id for them, so `rp1eth` enables none and relies on the firmware having left them running. Check: `sysctl dev.rp1.0.clock` with the link up.
-- **MAC address.** Nothing before the OS writes `SPEC_ADDR` **[M]**: the first attach after boot prints "no mac address found" and uses a random address, which later attaches in the same boot find again. A fixed address needs `ifconfig ether`, see below. `cgem` takes the first non-zero `SPEC_ADDR` pair, otherwise a random `62:73:64:xx:xx:xx` and prints "no mac address found" (`if_cgem.c:244-290`). The firmware gets the board's address from the VideoCore mailbox (`edk2:Platform/RaspberryPi/Drivers/RpiFirmwareDxe/RpiFirmwareDxe.c:322-356`) but hands it on only in a device tree and only for Pi models before 5 (`FdtDxe.c:520-534`); the ACPI tables carry none **[R]**. A fixed address: `ifconfig_cgem0="ether xx:xx:xx:xx:xx:xx ..."`; `cgem_init` writes the interface address to `SPEC_ADDR` (`if_cgem.c:1128-1130`).
+- **MAC address.** Nothing before the OS writes `SPEC_ADDR` **[M]**: the first attach after boot prints "no mac address found" and uses a random address, which later attaches in the same boot find again. `cgem` takes the first non-zero `SPEC_ADDR` pair, otherwise a random `62:73:64:xx:xx:xx` (`if_cgem.c:244-290`) **[R]**. Without help the address changes at every boot. Sources of the board's own address, checked on the board: the ACPI tables (`acpidump -dt`) have no Ethernet or mailbox device and no address; SMBIOS (the `smbios.*` kenv values) carries the board serial but no MAC; no UEFI variable holds one (`efivar -l`); the loader passes no device tree, all **[M]**. The firmware gets the address from the VideoCore mailbox (`edk2:Platform/RaspberryPi/Drivers/RpiFirmwareDxe/RpiFirmwareDxe.c:322-356`) but hands it on only in a device tree and only for Pi models before 5 (`FdtDxe.c:520-534`) **[R]**. A module could ask the mailbox itself; `rp1eth` does not **[U]**; check: a mailbox property request on the board, shared with any other mailbox client so that neither throws away the other's reply. The address therefore comes from the loader tunable `hw.rp1eth.ether`: when it is valid, `rp1eth` writes it to `SPEC_ADDR` (GEM offsets `0x088` and `0x08c`, `if_cgem_hw.h:209-210`) before `cgem`'s attach, and `cgem` uses it (`if_cgem.c:249-262`) **[R]**; detach puts back the pair it found. Without the tunable, or with a rejected value, `cgem` behaves as before. That `cgem0` comes up with the tunable's address is **[U]**; check: `kenv hw.rp1eth.ether=...; kldload rp1eth; ifconfig cgem0 ether`. `ifconfig_cgem0="ether xx:xx:xx:xx:xx:xx ..."` still works on top; `cgem_init` writes the interface address to `SPEC_ADDR` (`if_cgem.c:1128-1130`) **[R]**.
 - **PHY.** `cgem` probes every MDIO address (`MII_PHY_ANY`, `if_cgem.c:1841-1843`). On the Pi 5 it finds a Broadcom BCM54213PE (OUI `0x18c086`, model `0xa`, rev 2) at address 1, driven by `brgphy(4)` **[M]**. Its reset is RP1 GPIO32, active low **[M]** ([gpio.md](gpio.md)): the firmware leaves the pin undriven with a pull-down, so the PHY stays in reset and no PHY answers. `rp1eth` therefore depends on `rp1gpio` and, before `cgem`'s attach, drives GPIO32 low for 10 ms and high, then waits 150 ms (`rp1gpioPinOut()`, `rp1eth_cfg.c`); the times are not from a datasheet **[U]** and work 20 of 20 times **[M]**. Detach drives it low again after `cgem`'s detach; `rp1gpio`'s own detach later puts the pin back as the firmware left it. Without an attached `rp1gpio` the PHY stays in reset; `cgem` attaches without media and `rp1eth` says so. MDIO at `cgem`'s fixed MDC divider of 48 works with this PHY **[M]**.
 - **DMA.** `cgem` uses `bus_get_dma_tag`, which `rp1` passes up unchanged. RP1's masters see host memory at the same address through its direct-mapped PCIe outbound space (DS Table 1, `0x00_0000_0000`, 512 GiB) and the firmware's inbound window maps PCIe 0 to CPU 0 for 64 GiB **[R]** ([hardware.md](hardware.md)), so CPU physical addresses are DMA addresses for all Pi 5 memory **[U]** until a transfer is checked.
 
@@ -80,6 +80,7 @@ CLKGEN speed comes from the MAC unless `SPEED_OVERRIDE_EN` is set (Table 139), s
 | tunables read, `phy_mode` checked | - |
 | map `eth_cfg` (rid 1), apply the plan | `detach` and every failed attach: inverse plan, release rid 1 |
 | PHY out of reset: GPIO32 low, high, wait (through `rp1gpio`) | GPIO32 low, after `cgem`'s detach or a failed attach |
+| `hw.rp1eth.ether` into `SPEC_ADDR` (rid 0 mapped briefly) | the pair as found, after `cgem`'s detach or a failed attach |
 | lend OF tree and devinfo | taken back right after `cgem`'s attach, success or not |
 | `cgem`'s attach (MAC, `miibus`, PHY, interrupt) | `cgem`'s detach, first in `detach`; its error stops the unload |
 
@@ -91,6 +92,7 @@ At `kldunload`, `devclass_delete_driver` detaches `cgem0` through `rp1eth`'s det
 | --- | --- | --- |
 | `hw.rp1eth.phy_mode` | `rgmii-id` | `phy-mode` of the node: `rgmii`, `rgmii-id`, `rgmii-rxid`, `rgmii-txid`; `cgem` acts only on SGMII, some PHY drivers read it through `mii_fdt` |
 | `hw.rp1eth.txclkdelay` | -1 | CLKGEN `TXCLKDELEN`: -1 as found, 0 off, 1 on |
+| `hw.rp1eth.ether` | unset | MAC address `xx:xx:xx:xx:xx:xx` (two hex digits per group, either case). Any other form, the all-zero address and multicast addresses are ignored with a message, and `cgem` then picks the address as without the tunable |
 
 ## Upstream route
 
@@ -127,4 +129,6 @@ Phase 5 on the Pi 5 (8 GiB), 15.1-RELEASE GENERIC, `rp1fan` running, cable to a 
 | priority queue count | `DESIGN_CFG6` (`0x294`) bits 1-15 |
 | MAC clocks: which generator | `dev.rp1.0.clock` dump with the link up and down |
 | DMA above 4 GiB | the transfer passed on an 8 GiB board; that a buffer sat above 4 GiB is not shown |
+| `hw.rp1eth.ether` on the board | `kenv` the tunable, `kldload rp1eth`, `ifconfig cgem0 ether` shows it; repeat unload and load; `kenv -u`, reload: random address again |
+| board address from the mailbox | mailbox property request, shared with any other mailbox client |
 | reset timing of the PHY | shorter times, or the PHY's datasheet |

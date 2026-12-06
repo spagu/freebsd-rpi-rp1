@@ -25,8 +25,9 @@ Offsets from the block's base (`rp1` hands out a 16 KiB slot at memory rid 0).
 | `0x48` | ICR | read clears the interrupts |
 | `0x5c` | SSI_VERSION_ID | reads `0x3430322a` ("402*") |
 | `0x60` | DR | data window |
+| `0xf0` | RX_SAMPLE_DLY | delay in `clk_sys` cycles from the sampling edge to the MISO sample, bits 7:0; written while the block is disabled, 0 on quiesce |
 
-Checks: `SSI_VERSION_ID` is read at attach and a mismatch is printed (`dmesg`); a wrong map shows there first. The loop-back test below proves CTRLR0, BAUDR, SER and DR together.
+Checks: `SSI_VERSION_ID` is read at attach and a mismatch is printed (`dmesg`); a wrong map shows there first. The loop-back test below proves CTRLR0, BAUDR, SER and DR together. No allowed source prints the DW_apb_ssi register map: the FreeBSD 15.1 tree has no DesignWare SSI driver **[R]**, and the IP databook is not public. The offset and width of RX_SAMPLE_DLY are **[U]**; check: a write and read-back of `0xf0` with the block disabled (all ones reads back as `0xff`) and the 100 MHz loop-back passing with a non-zero delay.
 
 ## Design
 
@@ -64,13 +65,16 @@ Detach after a failed attach is safe: each stop step checks whether its start st
 
 ## sysctls
 
-`dev.spi.N.`: `unit`, `fifoDepth`, `clkHz`, `clkFallback`, `polled`, `transfers`, `failures`, `timeouts`.
+`dev.spi.N.`: `unit`, `fifoDepth`, `clkHz`, `clkFallback`, `rxSampleDelay`, `polled`, `transfers`, `failures`, `timeouts`.
+
+`dev.spi.N.rxSampleDelay` (also a loader tunable of the same name) sets how many `clk_sys` cycles (5 ns at 200 MHz) after its own sampling edge the controller samples MISO, through RX_SAMPLE_DLY. Values 0 to 255, more gives `EINVAL`; default 0, no delay; a change applies from the next transfer **[R]** (`rp1spiRxDelay` in `rp1spi_logic.c`, `rp1spi_xfer.c`). Which value makes 100 MHz hold is **[U]**; check: step 3 at 100 MHz with the delay stepped from 0 to 6, then 1 to 50 MHz again with the chosen value.
 
 ## Board test: loop-back
 
 Setup: SPI0 pins muxed (above), the `spigen` hints set with `kenv` (one variable per call) before `rp1spi` is loaded, since `spibus` reads them when it attaches; jumper GPIO10 (MOSI) to GPIO9 (MISO), `rp1`, `rp1spi`, `spibus` and `spigen` loaded, `/etc/rc.conf` unchanged, hint `hint.spigen.0.at="spibus0"`, `hint.spigen.0.cs=0`, `hint.spigen.0.clock=1000000`, `hint.spigen.0.mode=0` (set with `kenv` before loading `spigen`, nothing written to files).
 
 1. `dmesg`: `SSI_VERSION_ID` line absent (match), FIFO depth printed, polled or interrupt printed.
+   The transfers of steps 2 and 3 run through `tools/spilb` (`make -C tools/spilb`, then `kldload spigen`): `tools/spilb/spilb /dev/spigenB.C mode hz size rounds [mmap]`, with mode 0 to 3, hz the clock in Hz, size 1 to 1048576 bytes per transfer, rounds the number of transfers, and `mmap` for the mmap transfer. Each round sends one random command byte and size random data bytes and compares what comes back; the tool prints `mode=M hz=H size=S [mmap] equal=E of R usec=T` and exits 0 when every round was equal, 3 when not, 1 on a system error, 2 on bad arguments. With `SPILB_DUMP` in the environment the first mismatching round prints the first bytes sent and received **[R]** (`tools/spilb/spilb.c`; arguments, pattern, comparison and report are covered by the host test). The ioctl part has not been compiled on FreeBSD **[U]**; check: `make -C tools/spilb` on the board, one run with the wire (all rounds equal) and one without (exit status 3).
 2. For each of the sizes 1, 7, 8, 9, 32, 33, 255, 4096 bytes and each mode 0 to 3: send a pseudo-random pattern through `spigen` (`SPIGENIOC_TRANSFER`, tx and rx the same size) and compare. Count: 8 sizes x 4 modes = 32 transfers, 32 of 32 must be identical byte for byte. Then the same 8 sizes in mode 0 through `SPIGENIOC_TRANSFER_MMAP` (data part only): 8 of 8.
 3. Rates: 1, 10, 25 MHz and the highest the input clock gives; 4 x 8 transfers of 4096 bytes, all identical; note the highest rate at which the loop-back holds.
 4. Interrupt versus poll: `dev.spi.0.polled` 0 and 4096 bytes in under 100 ms means the interrupt works; otherwise (C1) polled is expected and `timeouts` stays 0.
@@ -80,7 +84,7 @@ Setup: SPI0 pins muxed (above), the `spigen` hints set with `kenv` (one variable
 
 ## Board results
 
-All **[M]**, Pi 5, `rp1fan` running. The first five items ran without a jumper (what the controller sends was counted on its own pins), the loop-back items with header pin 19 (GPIO10, MOSI) wired to pin 21 (GPIO9, MISO). The loop-back transfers ran through a small `spigen(4)` test program (random pattern, `SPIGENIOC_TRANSFER` with one command byte, compare); it is not in the repository yet.
+All **[M]**, Pi 5, `rp1fan` running. The first five items ran without a jumper (what the controller sends was counted on its own pins), the loop-back items with header pin 19 (GPIO10, MOSI) wired to pin 21 (GPIO9, MISO). The loop-back transfers ran through a small `spigen(4)` test program (random pattern, `SPIGENIOC_TRANSFER` with one command byte, compare), the scratch version of what is now `tools/spilb`.
 
 - **Step 1.** SPI0 to 3, 5, 6 and 8 attach (`spi0` to `spi8`, `spibus0` to `spibus6`); no `SSI_VERSION_ID` mismatch is printed; each reports `FIFO 64` and interrupt mode, chip selects 4, 3, 2, 2, 2, 3, 2 as the datasheet gives. SPI4 and SPI7: "slave-only block; not attached" (step 7, first half).
 - **Clock and divider.** `/dev/spigen0.0` (CS0, hints as above), GPIO7 to 11 in function 0. 1024 bytes asked at 10 kHz: 8192 of 8192 rising SCLK edges counted on GPIO11, 0.82 s; at 20 kHz 0.41 s. With the divider `rp1spi` computes from 200 MHz (20000 and 10000) that is a `clk_sys` of 200 MHz; BAUDR, SER, SSIENR and DR at the offsets of `rp1spi_reg.h` work, since a transfer only runs with all four right.

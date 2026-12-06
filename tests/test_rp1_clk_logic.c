@@ -153,23 +153,65 @@ testStartStep(void)
 static void
 testUse(void)
 {
-	struct rp1ClkUse use = { 0, false };
-	bool clear;
+	struct rp1ClkUse use = { 0, false, false, { 0, 0, 0 } };
+	bool clear, restore;
 
 	/* Off at first enable: rp1 starts it and stops it at the end. */
 	CHECK(rp1ClkEnableStep(&use, false));
-	CHECK(use.ours && use.refs == 1);
+	CHECK(use.ours && use.refs == 1 && !use.saved);
 	CHECK(!rp1ClkEnableStep(&use, true));
 	CHECK(use.refs == 2);
-	CHECK(rp1ClkDisableStep(&use, &clear) == 0 && !clear);
-	CHECK(rp1ClkDisableStep(&use, &clear) == 0 && clear);
+	CHECK(rp1ClkDisableStep(&use, &clear, &restore) == 0 && !clear &&
+	    !restore);
+	CHECK(rp1ClkDisableStep(&use, &clear, &restore) == 0 && clear &&
+	    !restore);
 	CHECK(use.refs == 0 && !use.ours);
-	CHECK(rp1ClkDisableStep(&use, &clear) == EINVAL);
+	CHECK(rp1ClkDisableStep(&use, &clear, &restore) == EINVAL);
 
 	/* Already on: the firmware's, never stopped by rp1. */
 	CHECK(!rp1ClkEnableStep(&use, true));
 	CHECK(!use.ours);
-	CHECK(rp1ClkDisableStep(&use, &clear) == 0 && !clear);
+	CHECK(rp1ClkDisableStep(&use, &clear, &restore) == 0 && !clear &&
+	    !restore);
+	CHECK(use.refs == 0);
+}
+
+static void
+testStartUse(void)
+{
+	/* A stopped generator as the firmware leaves g = 6 [M]. */
+	const uint32_t cur[3] = { 0x01000000u, 1, 0 };
+	struct rp1ClkUse use = { 0, false, false, { 0, 0, 0 } };
+	bool clear, restore;
+
+	/* clk_pwm1 is the fan's: never counted, never stopped. */
+	CHECK(rp1ClkStartKept(RP1_CLK_GEN_PWM1));
+	CHECK(!rp1ClkStartKept(RP1_CLK_GEN_UART));
+	CHECK(!rp1ClkStartKept(RP1_CLK_GEN_NONE));
+
+	/* Written by rp1ClockStart(): stopped and put back at the end. */
+	rp1ClkStartUse(&use, true, cur);
+	CHECK(use.refs == 1 && use.ours && use.saved);
+	CHECK(use.old[0] == cur[0] && use.old[1] == 1 && use.old[2] == 0);
+	/* A second user (enable) does not change who started it. */
+	CHECK(!rp1ClkEnableStep(&use, true));
+	CHECK(use.refs == 2 && use.ours && use.saved);
+	CHECK(rp1ClkDisableStep(&use, &clear, &restore) == 0 && !clear &&
+	    !restore);
+	CHECK(rp1ClkDisableStep(&use, &clear, &restore) == 0 && clear &&
+	    restore);
+	CHECK(use.refs == 0 && !use.ours && !use.saved);
+
+	/* Found running with the same words: counted, never stopped. */
+	rp1ClkStartUse(&use, false, cur);
+	CHECK(use.refs == 1 && !use.ours && !use.saved);
+	CHECK(use.old[0] == 0);
+	/* A second start counts without taking it over. */
+	rp1ClkStartUse(&use, true, cur);
+	CHECK(use.refs == 2 && !use.ours && !use.saved);
+	CHECK(rp1ClkDisableStep(&use, &clear, &restore) == 0 && !clear);
+	CHECK(rp1ClkDisableStep(&use, &clear, &restore) == 0 && !clear &&
+	    !restore);
 	CHECK(use.refs == 0);
 }
 
@@ -184,5 +226,6 @@ main(void)
 	testDivider();
 	testStartStep();
 	testUse();
+	testStartUse();
 	return (CHECK_DONE("test_rp1_clk_logic"));
 }
