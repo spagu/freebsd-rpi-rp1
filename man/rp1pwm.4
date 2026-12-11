@@ -103,6 +103,7 @@ generator's registers.
 With
 .Va hw.rp1.clock.pwm0
 set to \-1 no clock is started and 50 MHz is assumed.
-Whether a period lasts RANGE or RANGE + 1 ticks has not been measured.
-.Sh BUGS
-Not yet run on hardware.
+A period lasts RANGE + 1 ticks (measured on PWM0), so the driver writes
+one tick less than the period and refuses a period shorter than 2 ticks.
+All rates measured on PWM0 read about 110 ppm low against the system
+clock; which clock is off is not known.

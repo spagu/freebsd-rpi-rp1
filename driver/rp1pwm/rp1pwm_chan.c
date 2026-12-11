@@ -99,7 +99,7 @@ rp1pwmChannelGetConfig(device_t dev, u_int chan, u_int *period,
 	if (!rp1pwmChanValid(chan))
 		return (EINVAL);
 	mtx_lock(&sc->mtx);
-	*period = rp1pwmTicksToNs(sc->clockHz,
+	*period = rp1pwmRangeToNs(sc->clockHz,
 	    RP1PWM_READ(sc, RP1PWM_CHAN_RANGE(chan)));
 	*duty = rp1pwmTicksToNs(sc->clockHz,
 	    RP1PWM_READ(sc, RP1PWM_CHAN_DUTY(chan)));

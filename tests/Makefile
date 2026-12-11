@@ -14,7 +14,8 @@
 #   test_rp1pwm_logic     driver/rp1pwm/rp1pwm_logic.c (ns/ticks, register words)
 #   test_rp1eth_logic     driver/rp1eth/rp1eth_logic.c, rp1eth_fdt.c (eth_cfg,
 #                         OF route, device tree blob; hw.rp1eth.ether in
-#                         test_rp1eth_mac.c)
+#                         test_rp1eth_mac.c; rp1eth_mbox_logic.c in
+#                         test_rp1eth_mbox.c)
 #   test_rp1iic_logic     driver/rp1iic/rp1iic_logic.c (speed, SCL counts)
 #   test_rp1peek_logic    tools/rp1peek/rp1peek_logic.c (ranges, dump lines)
 #   test_spilb_logic      tools/spilb/spilb_logic.c (arguments, pattern, report)
@@ -110,12 +111,14 @@ test_rp1pwm_logic: test_rp1pwm_logic.c check.h \
 	$(CC) $(TESTFLAGS) -o test_rp1pwm_logic test_rp1pwm_logic.c \
 	    $(DRIVER)/rp1pwm/rp1pwm_logic.c
 
-test_rp1eth_logic: test_rp1eth_logic.c test_rp1eth_mac.c check.h \
-    $(DRIVER)/rp1eth/rp1eth_logic.c $(DRIVER)/rp1eth/rp1eth_fdt.c \
+test_rp1eth_logic: test_rp1eth_logic.c test_rp1eth_mac.c test_rp1eth_mbox.c \
+    check.h $(DRIVER)/rp1eth/rp1eth_logic.c $(DRIVER)/rp1eth/rp1eth_fdt.c \
+    $(DRIVER)/rp1eth/rp1eth_mbox_logic.c $(DRIVER)/rp1eth/rp1eth_mbox.h \
     $(DRIVER)/rp1eth/rp1eth_logic.h $(DRIVER)/rp1eth/rp1eth_reg.h
 	$(CC) $(TESTFLAGS) -o test_rp1eth_logic test_rp1eth_logic.c \
-	    test_rp1eth_mac.c $(DRIVER)/rp1eth/rp1eth_logic.c \
-	    $(DRIVER)/rp1eth/rp1eth_fdt.c
+	    test_rp1eth_mac.c test_rp1eth_mbox.c \
+	    $(DRIVER)/rp1eth/rp1eth_logic.c $(DRIVER)/rp1eth/rp1eth_fdt.c \
+	    $(DRIVER)/rp1eth/rp1eth_mbox_logic.c
 
 test_rp1peek_logic: test_rp1peek_logic.c $(RP1H) $(PEEK)/rp1peek_logic.c \
     $(PEEK)/rp1peek_logic.h
@@ -130,10 +133,12 @@ test_spilb_logic: test_spilb_logic.c check.h $(SPILB)/spilb_logic.c \
 test: $(TESTS)
 	for l in $(LOGIC); do ./test_$$l || exit 1; done
 	sh test_buildcheck.sh
+	sh test_loadcycle.sh
 
 coverage: test
 	for l in $(LOGIC); do sh coverage.sh test_$$l $$l || exit 1; done
 	sh coverage.sh test_rp1eth_logic rp1eth_fdt
+	sh coverage.sh test_rp1eth_logic rp1eth_mbox_logic
 
 clean:
 	rm -f $(TESTS) *.gcda *.gcno *.gcov

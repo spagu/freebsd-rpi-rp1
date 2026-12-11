@@ -13,7 +13,7 @@
  * compares what came back.  Prints "mode=M hz=H size=S [mmap] equal=E of
  * R usec=T" (T = total time of the transfers); exits 0 when all rounds
  * were equal, 3 when not, 1 on a system error, 2 on bad arguments.
- * SPILB_DUMP in the environment prints the first mismatch.
+ * SPILB_DUMP in the environment prints the first mismatching round.
  *
  * Only the spigen(4) calls are here; the rest is in spilb_logic.c.
  */
@@ -31,6 +31,7 @@
 #include <stdio.h>
 #include <stdlib.h>
 #include <string.h>
+#include <time.h>
 #include <unistd.h>
 
 #include "spilb_logic.h"
@@ -75,7 +76,7 @@ int
 main(int argc, char **argv)
 {
 	struct spilbArgs args;
-	struct timeval t0, t1;
+	struct timespec t0, t1;
 	char line[SPILB_DUMP_MAX + SPILB_REPORT_MAX];
 	uint8_t *tx, *rx, *map, cmdTx, cmdRx;
 	long usec;
@@ -105,14 +106,15 @@ main(int argc, char **argv)
 	for (i = 0; i < args.rounds; i++) {
 		spilbFill(tx, args.size, spilbRandom, NULL);
 		cmdTx = (uint8_t)arc4random();
-		gettimeofday(&t0, NULL);
+		clock_gettime(CLOCK_MONOTONIC, &t0);
 		cmdRx = spilbTransfer(fd, &args, cmdTx, tx, rx, map);
-		gettimeofday(&t1, NULL);
+		clock_gettime(CLOCK_MONOTONIC, &t1);
 		usec += (t1.tv_sec - t0.tv_sec) * 1000000L +
-		    (t1.tv_usec - t0.tv_usec);
+		    (t1.tv_nsec - t0.tv_nsec) / 1000L;
 		if (spilbEqual(tx, rx, args.size, true, cmdTx, cmdRx))
 			equal++;
-		else if (getenv("SPILB_DUMP") != NULL && i == 0) {
+		else if (getenv("SPILB_DUMP") != NULL &&
+		    spilbFirstMismatch(equal, i)) {
 			spilbDump(line, sizeof(line), tx, rx, args.size, cmdTx,
 			    cmdRx);
 			fputs(line, stdout);

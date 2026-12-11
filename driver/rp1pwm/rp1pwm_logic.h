@@ -55,16 +55,26 @@ bool		rp1pwmChanValid(unsigned int chan);
 int		rp1pwmNsToTicks(uint64_t hz, uint32_t ns, uint32_t *ticks);
 
 /* ticks at hz in ns, rounded, at most UINT32_MAX; 0 when hz is 0. */
-uint32_t	rp1pwmTicksToNs(uint64_t hz, uint32_t ticks);
+uint32_t	rp1pwmTicksToNs(uint64_t hz, uint64_t ticks);
 
 /*
- * RANGE and DUTY for a period and duty in ns: 0, or EINVAL when the
- * duty is longer than the period or the period is under one tick,
- * ERANGE when it does not fit the 32-bit counter.  That a period of
- * RANGE ticks is RANGE and not RANGE + 1 ticks long is [U].
+ * In trailing-edge mode the counter runs 0..RANGE, so one period is
+ * RANGE + 1 ticks [M], and the output is high while the count is below
+ * DUTY: DUTY 0 is always low, DUTY RANGE + 1 always high [M].
+ */
+
+/*
+ * RANGE and DUTY for a period and duty in ns: RANGE is the period in
+ * ticks less one, DUTY the duty in ticks (at most RANGE + 1, which is
+ * 100 %).  0, or EINVAL when the duty is longer than the period or the
+ * period is under 2 ticks, ERANGE when it does not fit the 32-bit
+ * counter.
  */
 int		rp1pwmConfigTicks(uint64_t hz, uint32_t periodNs,
 		    uint32_t dutyNs, uint32_t *range, uint32_t *duty);
+
+/* The period in ns that RANGE gives at hz: RANGE + 1 ticks. */
+uint32_t	rp1pwmRangeToNs(uint64_t hz, uint32_t range);
 
 /*
  * CHANx_CTRL for a plain PWM output: trailing-edge mode, own RANGE and

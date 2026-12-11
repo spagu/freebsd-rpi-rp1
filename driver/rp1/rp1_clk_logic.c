@@ -25,6 +25,14 @@ rp1ClkEnabled(uint32_t ctrl)
 	return ((ctrl & RP1_CLK_CTRL_ENABLE) != 0);
 }
 
+bool
+rp1ClkMaybeOn(uint32_t ctrl)
+{
+
+	/* g = 0 reads 0x2 without bit 11 and must be running [M]. */
+	return (rp1ClkEnabled(ctrl) || (ctrl & RP1_CLK_CTRL_GLMUX) != 0);
+}
+
 uint64_t
 rp1ClkParentHz(uint32_t ctrl)
 {
@@ -60,11 +68,27 @@ rp1ClkMapDefault(int map[])
 	map[RP1_CLK_PWM0] = RP1_CLK_GEN_PWM0;
 }
 
-int
-rp1ClkMapValue(int gen)
+bool
+rp1ClkKept(int gen)
 {
 
-	return (gen >= 0 && gen < RP1_CLK_GEN_COUNT ? gen : RP1_CLK_GEN_NONE);
+	/* clk_pwm1 drives the fan after every module is unloaded. */
+	return (gen == RP1_CLK_GEN_PWM1);
+}
+
+int
+rp1ClkMapValue(unsigned int clock, int gen)
+{
+
+	if (gen < 0 || gen >= RP1_CLK_GEN_COUNT)
+		return (RP1_CLK_GEN_NONE);
+	/* g = 0 to 2 only as clk_sys, whose generator is only read. */
+	if (gen < RP1_CLK_GEN_FIXED && clock != RP1_CLK_SYS)
+		return (RP1_CLK_GEN_NONE);
+	/* The fan's generator is clk_pwm1's alone. */
+	if (rp1ClkKept(gen) && clock != RP1_CLK_PWM1)
+		return (RP1_CLK_GEN_NONE);
+	return (gen);
 }
 
 int
@@ -83,6 +107,9 @@ int
 rp1ClkSwitchable(const int map[], int gen, bool pwm1)
 {
 
+	/* Never written, also if a default map names them one day. */
+	if (gen < RP1_CLK_GEN_FIXED)
+		return (EPERM);
 	/* Stopping clk_sys stops every register interface of the chip. */
 	if (gen == map[RP1_CLK_SYS])
 		return (EPERM);
@@ -114,7 +141,7 @@ rp1ClkStartStep(const uint32_t cur[3], const uint32_t want[3], bool *write)
 {
 
 	*write = false;
-	if (!rp1ClkEnabled(cur[0])) {
+	if (!rp1ClkMaybeOn(cur[0])) {
 		*write = true;
 		return (0);
 	}
@@ -125,19 +152,13 @@ rp1ClkStartStep(const uint32_t cur[3], const uint32_t want[3], bool *write)
 	return (EBUSY);
 }
 
-bool
-rp1ClkStartKept(int gen)
-{
-
-	return (gen == RP1_CLK_GEN_PWM1);
-}
-
 void
-rp1ClkStartUse(struct rp1ClkUse *use, bool wrote, const uint32_t cur[3])
+rp1ClkStartUse(struct rp1ClkUse *use, int gen, bool wrote,
+    const uint32_t cur[3])
 {
 	int i;
 
-	if (use->refs++ != 0)
+	if (rp1ClkKept(gen) || use->refs++ != 0)
 		return;
 	use->ours = wrote;
 	use->saved = wrote;
@@ -146,9 +167,13 @@ rp1ClkStartUse(struct rp1ClkUse *use, bool wrote, const uint32_t cur[3])
 }
 
 bool
-rp1ClkEnableStep(struct rp1ClkUse *use, bool hwOn)
+rp1ClkEnableStep(struct rp1ClkUse *use, int gen, uint32_t ctrl)
 {
+	bool hwOn;
 
+	hwOn = rp1ClkMaybeOn(ctrl);
+	if (rp1ClkKept(gen))
+		return (!hwOn);
 	if (use->refs++ != 0)
 		return (false);
 	use->ours = !hwOn;
@@ -157,9 +182,14 @@ rp1ClkEnableStep(struct rp1ClkUse *use, bool hwOn)
 }
 
 int
-rp1ClkDisableStep(struct rp1ClkUse *use, bool *clear, bool *restore)
+rp1ClkDisableStep(struct rp1ClkUse *use, int gen, bool *clear,
+    bool *restore)
 {
 
+	*clear = false;
+	*restore = false;
+	if (rp1ClkKept(gen))
+		return (0);
 	if (use->refs == 0)
 		return (EINVAL);
 	*clear = --use->refs == 0 && use->ours;
@@ -169,4 +199,11 @@ rp1ClkDisableStep(struct rp1ClkUse *use, bool *clear, bool *restore)
 		use->saved = false;
 	}
 	return (0);
+}
+
+bool
+rp1ClkLeftOver(const struct rp1ClkUse *use, int gen)
+{
+
+	return (!rp1ClkKept(gen) && use->refs != 0 && use->ours);
 }

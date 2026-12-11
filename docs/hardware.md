@@ -93,7 +93,7 @@ None of the following is in an allowed source read:
 | PHY part | Broadcom BCM54213PE, OUI `0x18c086`, model `0xa`, rev 2, driven by `brgphy(4)` **[M]** |
 | RGMII delays (PHY or MAC) | CLKGEN `0x80` after boot (bit 9 clear) **[M]**; with `phy-mode` `rgmii-id` 1000BASE-T carries traffic both ways **[M]**; who adds which delay **[U]**, check: the PHY's delay settings over MDIO |
 | PHY reset line | RP1 GPIO32, active low **[M]**: undriven with a pull-down after boot, PHY silent; driven high, the PHY answers ([gpio.md](gpio.md), [ethernet.md](ethernet.md)) |
-| MAC address | none before the OS: `SPEC_ADDR` empty at the first attach after boot **[M]**; `edk2:` has no RP1 Ethernet or MAC code **[R]**; whether the ACPI tables carry one elsewhere **[U]**, check `acpidump -dt` |
+| MAC address | none before the OS: `SPEC_ADDR` empty at the first attach after boot **[M]**; `edk2:` has no RP1 Ethernet or MAC code **[R]**; the ACPI tables carry none (`acpidump -dt`) **[M]**; the firmware mailbox gives the board's address **[M]** ([ethernet.md](ethernet.md)) |
 | GEM without writes to `eth_cfg` | works **[M]**: CONTROL 0, CLKGEN `0x80`, INTE 1 after boot, so `rp1eth`'s plan writes nothing and the link comes up |
 
 - DMA: `\_SB_.RP1B` carries `_CCA 0` (not cache coherent) **[R]** (`edk2:Platform/RaspberryPi/RPi5/AcpiTables/Dsdt.asl:190`); FreeBSD's ACPI code ignores `_CCA` and `cgem` allocates descriptors uncached, which matches **[R]** (see [freebsd.md](freebsd.md)). The firmware opens one inbound PCIe window, PCIe 0 to CPU 0, 64 GiB **[R]** (`edk2:Silicon/Broadcom/Bcm27xx/Library/Bcm2712PciHostBridgeLib/Bcm2712PciHostBridge.c:413-427`). Whether RP1 can reach all RAM through it is **[U]**; check: a DMA transfer to a buffer above 4 GiB on the board.

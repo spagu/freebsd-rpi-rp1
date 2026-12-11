@@ -5,10 +5,18 @@ All notable changes to this project will be documented in this file.
 ## [Unreleased]
 
 ### Added
-- `rp1eth`: loader tunable `hw.rp1eth.ether` sets `cgem0`'s MAC address (the Pi 5 firmware hands over none); strictly parsed, zero and multicast refused with a message, the previous `SPEC_ADDR` restored at detach. Measured stable over 5 reload cycles; link with it not yet shown (no carrier during the test).
+- `rp1eth`: loader tunable `hw.rp1eth.ether` sets `cgem0`'s MAC address (the Pi 5 firmware hands over none); strictly parsed, zero and multicast refused with a message, the previous `SPEC_ADDR` restored at detach. Measured stable over 5 reload cycles; link with it not yet shown (no carrier during the test); check in docs/ethernet.md, Open points.
 - `rp1spi`: sysctl and loader tunable `dev.spi.N.rxSampleDelay` (DW_apb_ssi RX_SAMPLE_DLY at `0xf0`, 0 to 255 `clk_sys` cycles, default 0) for the one-bit receive shift at 100 MHz. The register and its width are confirmed on the board; whether a value fixes the 100 MHz loop-back is not yet measured.
 - `tools/spilb`: SPI loop-back tool for spigen(4) (MOSI wired to MISO), with argument checks and a host-tested logic file. It builds on FreeBSD 15.1; a transfer through it has not run on the board yet.
 - `tools/loadcycle.sh` and `make cycle`: load and unload all seven modules a number of times and check that the machine is left as found (every step succeeds, no module left, `devinfo` unchanged, no panic, fault or error line); `-x` also fails when `rp1` attaches, for boards without the chip.
+- `rp1eth`: loader tunable `hw.rp1eth.mailbox=1` (default 0) reads the board's MAC address from the VideoCore firmware mailbox (tag `0x00010003`, channel 8) when `hw.rp1eth.ether` is not set. Only on a Raspberry Pi 5 Model B and only while no `rpifreq` or `mbox` device is attached; the mailbox client is private to `rp1eth` until the freebsd-rpi-soc project exports one.
+- `tests/test_loadcycle.sh`: host test of `tools/loadcycle.sh` against stubbed `kldload`, `kldunload`, `kldstat`, `devinfo`, `dmesg` and `sysctl`.
+
+### Fixed
+- `rp1`: no clock call can stop the fan's clock or write generators 0 to 2. Generator 7 is never counted or stopped, also with `hw.rp1.pwm1=1`; generators 0 to 2 (no enable bit at 11, generator 0 the likely `clk_sys`) are refused with `EPERM`; a generator that may run without an enable bit is not started over (`EBUSY`); the tunables `hw.rp1.clock.*` may not name generator 7 or 0 to 2 for a clock that is not theirs and are refused with a console line.
+- `rp1pwm`: a period is RANGE + 1 ticks (measured), so RANGE is written as ticks - 1, a period below 2 ticks is refused, and a period reads back as set. Before, every period was one tick long (100 kHz gave 99800 Hz). For `rp1fan` as a client the period becomes 255 ticks and speed 255 the full duty; not run on PWM1.
+- `tools/loadcycle.sh`: counts only this repository's seven modules, by whole name (`rp1fan.ko` made it fail on a Pi 5), and finds new kernel lines by comparing saved `dmesg` text, so a wrapped message buffer cannot hide them.
+- `tools/spilb`: prints the first mismatching round, not the last, and times with the monotonic clock.
 
 ### Changed
 - `rp1`: `clk_pwm0` is clock generator 6 (measured: 1 kHz on GPIO12 counts 10000 edges in 10 s) and `RP1_CLK_PWM0` maps to it by default. `rp1ClockStart` counts users for every clock except `clk_pwm1`; the last `rp1ClockDisable` (or detach) stops a generator it started and restores its previous words. `rp1pwm` starts `clk_pwm0` from the crystal at 50 MHz, so the PWM0 outputs work.
@@ -19,7 +27,12 @@ All notable changes to this project will be documented in this file.
 - `rp1spi`: the DW_apb_ssi register map confirmed by write and read-back on SPI0 and SPI8; `CTRLR0` resets with SSTE set, which the driver clears; 384 transfers at 1 to 100 MHz with `rxSampleDelay` 0 and 2 complete without failures or timeouts; 10 of 10 reload cycles.
 - `rp1uart`: the PL011 peripheral id reads `0x11`, `0x10`, `0x34`, `0x00`, cell id `0xb105f00d`.
 - `rp1iic`: scans at 100 and 400 kHz take 129 and 60 us per probe, in line with the set rates to about 10 %.
-- `rp1gpio`: GPIO29 carries a 112 Hz square wave that matches the fan's tach at two pulses per revolution.
+- `rp1gpio`: GPIO29 is the fan's tach line: 111.5, 191.6, 266.5 and 340.9 Hz at four fan speeds, times 30 each 0.95 to 0.97 of `hw.rp1fan.rpm`, and no change with the fan stopped. Pins set through `func` are back exactly after unload.
+- `rp1pwm` PWM0 with the RANGE + 1 change: 999872 to 999890 edges in 10 s at 100 kHz, 499947 at 50 kHz, 199979 at 20 kHz, 99989 at 10 kHz, 9999 at 1 kHz (all about 110 ppm low against the system clock); DUTY = RANGE + 1 reads high 1000 of 1000 times.
+- `rp1eth` with `hw.rp1eth.mailbox=1` on the Pi 5: the board's address (prefix `2c:cf:67`), the same on 6 of 6 loads, `SPEC_ADDR` put back at every unload; `hw.rp1eth.ether` wins when both are set.
+- `tools/loadcycle.sh` on the Pi 5 with `rp1fan` loaded: 20 of 20 cycles, `rp1` attached 20 of 20 times, `devinfo` unchanged, no bad kernel line.
+- The whole tree on the Pi 5 after these changes: seven modules and `tools/spilb` build without a warning; `hw.rp1.clock.uart=7` and `hw.rp1.clock.pwm0=0` are refused with their console lines; PWM0 at 1 kHz counts 10002 edges in 10.002 s from generator 6, which reads its previous words after unload; generator 7 unchanged and the fan running throughout.
+- `tools/spilb` on the Pi 5 without the jumper: 0 of 16 rounds equal, exit status 3, as it must.
 - Raspberry Pi 3 Model B (no RP1, device tree boot): the seven modules and both tools build from the same sources; `tools/loadcycle.sh -x` passes 20 of 20 cycles with `rp1` attaching 0 times, `devinfo` unchanged and no kernel message.
 - Banks 1 and 2 of `rp1gpio` end where documented: entries past 5 and 19 read zero without a bus fault, as do entries 28 to 31 of bank 0.
 - Phase 7 on the Pi 5 with wires on the header. `rp1uart`: UART0 loop-back (pin 8 to 10) at 115200 baud, 100 of 100 rounds of 4096 bytes equal, no overruns, receive on interrupts, 409600 bytes within 0.04% of the wire time, 20 of 20 reload cycles. `rp1spi`: SPI0 loop-back (pin 19 to 21), 32 of 32 sizes and modes plus 8 of 8 through mmap, 1 to 50 MHz hold, CS0 and CS1 each fall once per transfer and only when selected, `cs` 4 gives `EINVAL`, 20 of 20 reload cycles. `rp1iic`: one device (an I2C port expander driving a character LCD) found at `0x27` in 100 of 100 scans, written and read back, also at 400 kHz.

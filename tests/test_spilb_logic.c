@@ -143,6 +143,14 @@ testExit(void)
 	CHECK(spilbExitCode(0, 5) == 3);
 }
 
+static void
+testFirstMismatch(void)
+{
+	CHECK(spilbFirstMismatch(0, 0));
+	CHECK(spilbFirstMismatch(3, 3));
+	CHECK(!spilbFirstMismatch(2, 3));
+}
+
 int
 main(void)
 {
@@ -152,5 +160,6 @@ main(void)
 	testDump();
 	testReport();
 	testExit();
+	testFirstMismatch();
 	return (CHECK_DONE("test_spilb_logic"));
 }

@@ -6,8 +6,9 @@
 
 /*
  * State shared by rp1eth.c (newbus, module), rp1eth_cfg.c (the eth_cfg
- * wrapper), rp1eth_mac.c (the MAC address) and rp1eth_of.c (the Open
- * Firmware node lent to cgem(4)).
+ * wrapper), rp1eth_mac.c (the MAC address), rp1eth_mbox.c (the board's
+ * address from the firmware mailbox) and rp1eth_of.c (the Open Firmware
+ * node lent to cgem(4)).
  * Kernel only; needs <sys/param.h>, <sys/bus.h> and
  * <dev/ofw/ofw_bus.h> first.
  *
@@ -27,9 +28,10 @@ struct rp1ethState {
 	struct rp1ethCfgPlan	plan;		/* written to eth_cfg */
 	bool			planApplied;
 	device_t		gpioDev;	/* rp1gpio, PHY out of reset */
-	bool			macWritten;	/* hw.rp1eth.ether written */
+	bool			macWritten;	/* an address written */
 	uint32_t		macBottom;	/* SPEC_ADDR pair as found */
 	uint32_t		macTop;
+	uint32_t		*mboxBuf;	/* kept: reply not seen */
 };
 
 /*
@@ -63,6 +65,15 @@ void	rp1ethPhyResetAssert(device_t dev, struct rp1ethState *st);
 /* The MAC address (rp1eth_mac.c); detach is safe after any attach. */
 void	rp1ethMacAttach(device_t dev, struct rp1ethState *st);
 void	rp1ethMacDetach(device_t dev, struct rp1ethState *st);
+
+/*
+ * The board's address from the firmware mailbox (rp1eth_mbox.c): 0 and
+ * the address, or an errno after a console message.  Detach frees what
+ * a failed exchange kept and is safe after any call.
+ */
+int	rp1ethMboxMac(device_t dev, struct rp1ethState *st,
+	    uint8_t mac[RP1ETH_ETHER_LEN]);
+void	rp1ethMboxDetach(struct rp1ethState *st);
 
 /* The OF node (rp1eth_of.c); return is safe after any lend. */
 int	rp1ethOfLend(device_t dev, const char *phyMode, struct rp1ethOf *of);

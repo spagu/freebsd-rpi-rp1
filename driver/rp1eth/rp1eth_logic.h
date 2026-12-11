@@ -116,8 +116,9 @@ enum rp1ethOfRoute rp1ethOfRouteGet(bool ofInUse, bool loaderDtb,
 /*
  * The MAC address.  Nothing before the OS writes SPEC_ADDR on the Pi 5
  * and no firmware table on this board carries the board's address
- * (docs/ethernet.md), so the only source rp1eth adds is the loader
- * tunable hw.rp1eth.ether.  Without it cgem(4) keeps what SPEC_ADDR holds
+ * (docs/ethernet.md).  rp1eth adds two sources: the loader tunable
+ * hw.rp1eth.ether and, when hw.rp1eth.mailbox is 1, the firmware mailbox
+ * (rp1eth_mbox.h).  Without either cgem(4) keeps what SPEC_ADDR holds
  * or picks a random address (sys/dev/cadence/if_cgem.c:244-290).
  */
 #define	RP1ETH_ETHER_LEN	6
@@ -132,25 +133,38 @@ enum rp1ethOfRoute rp1ethOfRouteGet(bool ofInUse, bool loaderDtb,
  */
 int	rp1ethEtherParse(const char *s, uint8_t mac[RP1ETH_ETHER_LEN]);
 
+/* False for the all-zero and for multicast addresses. */
+bool	rp1ethEtherUsable(const uint8_t mac[RP1ETH_ETHER_LEN]);
+
+/*
+ * Where the address comes from, first match wins.  TUNABLE:
+ * hw.rp1eth.ether is set and parsed (tunableError 0).  MAILBOX: the
+ * mailbox was asked (mboxAsked) and answered with a usable address
+ * (mboxError 0).  rp1eth writes either to SPEC_ADDR before cgem's attach.
+ * FOUND: anything else (unset, refused or failed, each with a message);
+ * SPEC_ADDR is left alone, so cgem uses what an earlier attach left
+ * there, or a random address, as without rp1eth's help.
+ */
+enum rp1ethEtherSource {
+	RP1ETH_ETHER_TUNABLE,
+	RP1ETH_ETHER_MAILBOX,
+	RP1ETH_ETHER_FOUND
+};
+
+enum rp1ethEtherSource rp1ethEtherSourceGet(bool tunableSet, int tunableError,
+	    bool mboxAsked, int mboxError);
+
+/*
+ * Whether to ask the mailbox: only when it is enabled (hw.rp1eth.mailbox)
+ * and the tunable gave no address, so a valid tunable never touches it.
+ */
+bool	rp1ethEtherAskMailbox(bool tunableSet, int tunableError, bool mboxOn);
+
 /*
  * The SPEC_ADDR register pair of the GEM for `mac`, in the byte order
  * cgem(4) reads and writes them (if_cgem.c:251-258, 281-283): octets 0-3
  * in bottom, 0 the lowest byte; octets 4-5 in the low half of top.
  */
-/*
- * Where the address comes from.  TUNABLE: hw.rp1eth.ether is set and
- * parsed (`error` 0); rp1eth writes it to SPEC_ADDR before cgem's attach.
- * FOUND: anything else (unset, or refused with a message); SPEC_ADDR is
- * left alone, so cgem uses what an earlier attach left there, or a
- * random address, as without rp1eth's help.
- */
-enum rp1ethEtherSource {
-	RP1ETH_ETHER_TUNABLE,
-	RP1ETH_ETHER_FOUND
-};
-
-enum rp1ethEtherSource rp1ethEtherSourceGet(bool tunableSet, int error);
-
 void	rp1ethEtherToSpec(const uint8_t mac[RP1ETH_ETHER_LEN],
 	    uint32_t *bottom, uint32_t *top);
 

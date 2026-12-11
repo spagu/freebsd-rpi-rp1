@@ -48,7 +48,7 @@
 
 /*
  * clocks_main (DS Table 2, atomic aliases: Y).  The datasheet lists no
- * clock register; the generator layout is [M] for clk_pwm1 by rp1fan
+ * clock register; the generator layout is [M] for clk_pwm1 (by rp1fan), clk_uart and clk_pwm0
  * and [U] for every other generator (docs/clocks.md).  Generator g has
  * CTRL at 0x14 + 0x10 * g, DIV_INT at +4, DIV_FRAC at +8; clk_pwm1 is
  * g = 7 (CTRL 0x84).  clk_uart is g = 4, 50 MHz from the crystal [M]:
@@ -56,7 +56,7 @@
  * and in 9.59 s with 48 MHz.  clk_pwm0 is g = 6 [M]: started from the
  * crystal it clocks PWM0 (1 kHz asked, 10000 edges on GPIO12 in 10 s);
  * g = 8 and 9 started the same way give none.  28 generators end at
- * 0x1c4 [U].
+ * 0x1c4 [M] (dump equals the registers, 28 of 28).
  */
 #define	RP1_CLOCKS_OFF		0x018000
 #define	RP1_CLK_GEN_FIRST	0x14

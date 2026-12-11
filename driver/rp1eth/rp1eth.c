@@ -16,10 +16,11 @@
  * only probe, and wraps attach and detach:
  *
  *   attach: eth_cfg set up and the PHY out of reset through rp1gpio
- *           (rp1eth_cfg.c), hw.rp1eth.ether into SPEC_ADDR
- *           (rp1eth_mac.c), OF node lent (rp1eth_of.c), cgem's attach,
+ *           (rp1eth_cfg.c), hw.rp1eth.ether or the mailbox's address
+ *           into SPEC_ADDR (rp1eth_mac.c), OF node lent (rp1eth_of.c), cgem's attach,
  *           OF node taken back
- *   detach: cgem's detach, SPEC_ADDR as found, PHY back in reset,
+ *   detach: cgem's detach, SPEC_ADDR as found and a kept mailbox
+ *           buffer freed, PHY back in reset,
  *           eth_cfg put back
  *
  * rp1 is unchanged but for rp1OfwSetDevinfo() (driver/rp1/rp1_ofw.c).

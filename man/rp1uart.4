@@ -3,7 +3,7 @@
 .\"
 .\" Copyright (c) 2026 spagu
 .\"
-.Dd December 3, 2026
+.Dd December 11, 2026
 .Dt RP1UART 4
 .Os
 .Sh NAME
@@ -45,7 +45,8 @@ as
 reports it: 50 MHz on the Raspberry Pi 5, generator 4 of the clock block.
 When
 .Xr rp1 4
-cannot say, or says a rate above 536870911 Hz, the driver assumes 48 MHz and prints a line to that effect;
+cannot say, or says a rate above 536870911 Hz,
+the driver assumes 48 MHz and prints a line to that effect;
 .Va dev.uart.N.rclk
 shows the value in use.
 .Pp
@@ -72,6 +73,7 @@ The
 .Nm
 driver first appeared in version 0.1.0 of the rp1 drivers.
 .Sh BUGS
-The PL011 peripheral identifier is not read.
+The PL011 peripheral identifier reads as part number 0x011, revision 3 in
+PeriphID2; that revision 3 is r1p5 has not been checked.
 Board results, including a loop-back at 115200 baud, are in
 .Pa docs/uart.md .

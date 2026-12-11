@@ -19,7 +19,7 @@ No firmware change, no device tree, no address compiled into the module. A base 
 | Range from `PBAR` | Owner |
 | --- | --- |
 | `0x000000`-`0x003fff` | `rp1` itself: system information (chip identifier, platform) |
-| `0x018000`-`0x01bfff` | `rp1` itself: `clocks_main` (phase 2); read, and only the enable bit of a generator a child asks for written; PLLs and `clocks_video` are not mapped |
+| `0x018000`-`0x01bfff` | `rp1` itself: `clocks_main` (phase 2); read; a generator a child asks for is enabled (bit 11) or, through `rp1ClockStart`, programmed from the crystal and restored afterwards; PLLs and `clocks_video` are not mapped |
 | `0x108000`-`0x10bfff` | `rp1` itself: PCIe configuration block with the vector registers `MSIX_CFG` and `INTSTATL/H` (phase 4) |
 | `0x200000`-`0x3fffff` | the USB controllers, held by `xhci0` and `xhci1`; never allocated by this project |
 | any other block | a child module, through its resource list |
@@ -45,7 +45,7 @@ No firmware change, no device tree, no address compiled into the module. A base 
 
 Offsets **[R]** (RP1 datasheet, Table 2), vectors **[R]** (`Rp1.h:115-175`). Every memory resource is one 16 KiB slot, aliases included. The class names follow the FreeBSD buses above **[R]**: `gpiobus` attaches to `gpio`, `pwmbus` to `pwm` (`sys/dev/pwm/pwmbus.c:269`), `spibus` to `spi` (`sys/dev/spibus/spibus.c:275`), `iicbus` to `ig4iic` (`sys/dev/ichiic/ig4_iic.c:1216`), `miibus` to `cgem` (`sys/dev/cadence/if_cgem.c:2003`), and `uart(4)` front ends are all `uart` (`sys/dev/uart/uart_bus_acpi.c:108`).
 
-The newbus unit of a child does not say which block it is (`uart0` may be another port), so `rp1` answers the ivar `RP1_IVAR_UNIT` with the instance; `rp1GetUnit(dev)` in the contract reads it. `PWM1` belongs to `rp1fan` until phase 6: its child exists only with the loader tunable `hw.rp1.pwm1=1` (default 0). The Ethernet pads block `0x0fc000` is not handed out (no register list, [hardware.md](hardware.md)).
+The newbus unit of a child does not say which block it is (`uart0` may be another port), so `rp1` answers the ivar `RP1_IVAR_UNIT` with the instance; `rp1GetUnit(dev)` in the contract reads it. `PWM1` is shared with `rp1fan`: its child exists only with the loader tunable `hw.rp1.pwm1=1` (default 0). The Ethernet pads block `0x0fc000` is not handed out (no register list, [hardware.md](hardware.md)).
 
 ### Interrupts for children
 
@@ -59,7 +59,7 @@ int	rp1ClockEnable(device_t child, u_int clock);
 int	rp1ClockDisable(device_t child, u_int clock);
 ```
 
-`child` is the caller's own device; `clock` is `RP1_CLK_SYS`, `RP1_CLK_UART`, `RP1_CLK_PWM0` or `RP1_CLK_PWM1`. Errors: `EINVAL` (not a child of `rp1`, unknown id, disable without enable), `ENOENT` (no generator known for the id), `ENXIO` (rate not decodable: unknown source or divider 0), `EPERM` (`clk_sys`, and `clk_pwm1` unless `hw.rp1.pwm1=1`). Enable and disable count users per generator; the last disable stops a generator only if `rp1` started it. `rp1ClockStart(child, clock, hz)` (added in phase 6; contract 3) sets a stopped generator to hz from the crystal and starts it for good; `rp1pwm` uses it for `clk_pwm1` ([clocks.md](clocks.md), [pwm.md](pwm.md)). Only `RP1_CLK_PWM1` has a generator by default; the others are mapped by tunables once the board dump has identified them ([clocks.md](clocks.md)). Until then a child that gets `ENOENT` or `ENXIO` uses the datasheet's typical rate and says so in its attach message.
+`child` is the caller's own device; `clock` is `RP1_CLK_SYS`, `RP1_CLK_UART`, `RP1_CLK_PWM0` or `RP1_CLK_PWM1`. Errors: `EINVAL` (not a child of `rp1`, unknown id, disable without enable; for `clk_pwm1` with `hw.rp1.pwm1=1` a disable always returns 0 and writes nothing), `ENOENT` (no generator known for the id), `ENXIO` (rate not decodable: unknown source or divider 0), `EPERM` (`clk_sys`, generators 0 to 2, and `clk_pwm1` unless `hw.rp1.pwm1=1`), `EBUSY` (start of a generator that runs with other words, or that may run without an enable bit). Enable and disable count users per generator; the last disable stops a generator only if `rp1` started it. `rp1ClockStart(child, clock, hz)` (added in phase 6; contract 3) sets a stopped generator to hz from the crystal and starts it; for every clock but `clk_pwm1` the start counts a user and the last `rp1ClockDisable` restores the generator's previous words; `rp1pwm` uses it for `clk_pwm1` and `clk_pwm0` ([clocks.md](clocks.md), [pwm.md](pwm.md)). `RP1_CLK_PWM1` (7), `RP1_CLK_UART` (4) and `RP1_CLK_PWM0` (6) have a generator by default **[M]**; `RP1_CLK_SYS` has none until the board identifies it ([clocks.md](clocks.md)). Until then a child that gets `ENOENT` or `ENXIO` uses the datasheet's typical rate and says so in its attach message.
 
 These are plain functions exported by `rp1.ko`, not a kobj interface (`rp1_if.m`). The kernel linker resolves a module's undefined symbols against the modules it depends on, which `MODULE_DEPEND` on `rp1` already makes every child do. A kobj interface would add a generated `rp1_if.c` and `rp1_if.h` to every module's build; its only gain, a bus in between overriding the method, does not exist here, because every caller is a direct child of `rp1`. Interrupts and the instance number use standard bus methods, which need no new interface either.
 
@@ -69,7 +69,7 @@ None. No reset register of RP1 is documented (the datasheet lists the block at `
 
 ## Clocks and resets
 
-The clock framework has no way to unregister a clock domain (`sys/dev/clk/clk.c`) **[R]**, so a module that registers clocks with it could not be unloaded. `rp1` keeps the clock block to itself and exports `rp1ClockRate`, `rp1ClockEnable` and `rp1ClockDisable` (above). The generator layout is known only for `clk_pwm1` **[M]**; for the others it is **[U]** ([clocks.md](clocks.md)). `rp1` therefore publishes every generator raw and decoded under `dev.rp1.0.clock` and maps no clock id to a generator except `clk_pwm1` until the board's dump has been compared with known rates.
+The clock framework has no way to unregister a clock domain (`sys/dev/clk/clk.c`) **[R]**, so a module that registers clocks with it could not be unloaded. `rp1` keeps the clock block to itself and exports `rp1ClockRate`, `rp1ClockEnable` and `rp1ClockDisable` (above). The generator layout is **[M]** for `clk_pwm1` (7), `clk_uart` (4) and `clk_pwm0` (6); for the others it is **[U]** ([clocks.md](clocks.md)). `rp1` publishes every generator raw and decoded under `dev.rp1.0.clock` and maps those three clock ids by default; `RP1_CLK_SYS` stays unmapped.
 
 ## Interrupts
 
@@ -87,7 +87,7 @@ Without `PINT`, `rp1` still attaches; children then get `ENXIO` from `bus_setup_
 `rp1fan` maps its blocks with `pmap_mapdev_attr()` and allocates no bus resource, so the two modules never collide in an `rman`. Until phase 6:
 
 - `rp1` never writes `clk_pwm1` (clock block `0x84`-`0x8c`, the registers the fan module writes **[M]**).
-- `rp1gpio` serves all 54 pins through `gpio(4)`: bank 0 (GPIO 0-27, the 40-pin header) and banks 1 and 2 (GPIO 28-53). The fan pin (GPIO 45 **[M]**) is refused with `EPERM` and never written or restored, because `rp1fan` drives it. Pin function and edge counting cover bank 0 only. GPIO 32, thought to be the Ethernet PHY reset **[U]**, is writable like the other pins ([gpio.md](gpio.md)).
+- `rp1gpio` serves all 54 pins through `gpio(4)`: bank 0 (GPIO 0-27, the 40-pin header) and banks 1 and 2 (GPIO 28-53). The fan pin (GPIO 45 **[M]**) is refused with `EPERM` and never written or restored, because `rp1fan` drives it. Pin function and edge counting cover bank 0 only. GPIO 32 is the Ethernet PHY reset **[M]** ([gpio.md](gpio.md)); `rp1eth` drives it through `rp1gpioPinOut()`, and it is writable like the other pins ([gpio.md](gpio.md)).
 - Unloading any module of this repository leaves the fan running.
 
 Phase 1 on the board **[M]**: `rp1` built from commit `f1c68d1` on the Pi 5 (FreeBSD 15.1 GENERIC), loaded and unloaded 20 of 20 times with `rp1fan` loaded and the fan held at speed 125 of 255. Every cycle: `kldload` 0, `dev.rp1.0.chipid` = `0x20001927`, `kldunload` 0, the module gone from `kldstat`, the fan's tachometer at 5638 to 6101 RPM three seconds after the unload, `hw.rp1fan.invalid_reads` 0. `dmesg` has exactly three lines per cycle (attach, `chip 0x20001927, window at 0x1f00000000`, `detached`). A `rp1peek` dump before and after the 20 cycles differs in one place only: bit 11 of the bank 2 RIO input words (`0x0e8008`, `0x0e800c`), the level of GPIO45, the fan's PWM output, which `rp1peek` samples at a random point of the PWM period. That the flip comes from the PWM and not from `rp1` is inferred, not measured: `rp1` writes nothing in the RIO blocks. `rp1peek` itself loads, dumps and unloads cleanly.

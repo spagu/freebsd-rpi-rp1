@@ -115,6 +115,12 @@ spilbReport(char *buf, size_t bufSize, const struct spilbArgs *args,
 	    args->rounds, usec));
 }
 
+bool
+spilbFirstMismatch(int equal, int round)
+{
+	return (equal == round);
+}
+
 int
 spilbExitCode(int equal, int rounds)
 {

@@ -136,17 +136,56 @@ testEtherSource(void)
 {
 	uint8_t mac[RP1ETH_ETHER_LEN];
 
-	/* Precedence: a valid tunable, otherwise today's behaviour. */
-	CHECK(rp1ethEtherSourceGet(true, 0) == RP1ETH_ETHER_TUNABLE);
-	CHECK(rp1ethEtherSourceGet(false, 0) == RP1ETH_ETHER_FOUND);
-	CHECK(rp1ethEtherSourceGet(true, EINVAL) == RP1ETH_ETHER_FOUND);
-	CHECK(rp1ethEtherSourceGet(true, EADDRNOTAVAIL) == RP1ETH_ETHER_FOUND);
-	CHECK(rp1ethEtherSourceGet(false, EINVAL) == RP1ETH_ETHER_FOUND);
+	/* Precedence: a valid tunable, the mailbox, cgem's own choice. */
+	CHECK(rp1ethEtherSourceGet(true, 0, false, 0) == RP1ETH_ETHER_TUNABLE);
+	CHECK(rp1ethEtherSourceGet(true, 0, true, 0) == RP1ETH_ETHER_TUNABLE);
+	CHECK(rp1ethEtherSourceGet(true, 0, true, EIO) ==
+	    RP1ETH_ETHER_TUNABLE);
+	CHECK(rp1ethEtherSourceGet(false, 0, false, 0) == RP1ETH_ETHER_FOUND);
+	CHECK(rp1ethEtherSourceGet(true, EINVAL, false, 0) ==
+	    RP1ETH_ETHER_FOUND);
+	CHECK(rp1ethEtherSourceGet(true, EADDRNOTAVAIL, false, 0) ==
+	    RP1ETH_ETHER_FOUND);
+	CHECK(rp1ethEtherSourceGet(false, EINVAL, false, 0) ==
+	    RP1ETH_ETHER_FOUND);
+	CHECK(rp1ethEtherSourceGet(false, 0, true, 0) == RP1ETH_ETHER_MAILBOX);
+	CHECK(rp1ethEtherSourceGet(true, EINVAL, true, 0) ==
+	    RP1ETH_ETHER_MAILBOX);
+	CHECK(rp1ethEtherSourceGet(false, 0, true, ETIMEDOUT) ==
+	    RP1ETH_ETHER_FOUND);
+	CHECK(rp1ethEtherSourceGet(true, EINVAL, true, EADDRNOTAVAIL) ==
+	    RP1ETH_ETHER_FOUND);
 	/* As the driver calls them: a refused value falls back. */
 	CHECK(rp1ethEtherSourceGet(true, rp1ethEtherParse("ff:ff:ff:ff:ff:ff",
-	    mac)) == RP1ETH_ETHER_FOUND);
+	    mac), false, 0) == RP1ETH_ETHER_FOUND);
 	CHECK(rp1ethEtherSourceGet(true, rp1ethEtherParse("02:00:00:00:00:01",
-	    mac)) == RP1ETH_ETHER_TUNABLE);
+	    mac), false, 0) == RP1ETH_ETHER_TUNABLE);
+
+	/* The mailbox is asked only when on and the tunable gave nothing. */
+	CHECK(!rp1ethEtherAskMailbox(false, 0, false));
+	CHECK(!rp1ethEtherAskMailbox(true, EINVAL, false));
+	CHECK(!rp1ethEtherAskMailbox(true, 0, true));
+	CHECK(rp1ethEtherAskMailbox(false, 0, true));
+	CHECK(rp1ethEtherAskMailbox(true, EINVAL, true));
+	CHECK(rp1ethEtherAskMailbox(true, EADDRNOTAVAIL, true));
+}
+
+static void
+testEtherUsable(void)
+{
+	static const uint8_t zero[RP1ETH_ETHER_LEN];
+	static const uint8_t mcast[RP1ETH_ETHER_LEN] = { 0x01, 0, 0, 0, 0, 1 };
+	static const uint8_t bcast[RP1ETH_ETHER_LEN] = {
+		0xff, 0xff, 0xff, 0xff, 0xff, 0xff
+	};
+	static const uint8_t last[RP1ETH_ETHER_LEN] = { 0, 0, 0, 0, 0, 1 };
+	static const uint8_t first[RP1ETH_ETHER_LEN] = { 0x02, 0, 0, 0, 0, 0 };
+
+	CHECK(!rp1ethEtherUsable(zero));
+	CHECK(!rp1ethEtherUsable(mcast));
+	CHECK(!rp1ethEtherUsable(bcast));
+	CHECK(rp1ethEtherUsable(last));
+	CHECK(rp1ethEtherUsable(first));
 }
 
 int
@@ -154,6 +193,7 @@ testEther(void)
 {
 
 	testEtherSource();
+	testEtherUsable();
 	testEtherValid();
 	testEtherMalformed();
 	testEtherRefusedAddress();

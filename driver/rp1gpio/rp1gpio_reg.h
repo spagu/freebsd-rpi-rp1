@@ -17,8 +17,8 @@
 
 /*
  * First pin of each bank.  Bank 0 is GPIO 0-27 (DS 3.1); DS calls banks 1
- * and 2 internal and gives no pin count.  28-33 and 34-53 are [U]: read
- * every CTRL entry of banks 1 and 2 on the board (docs/gpio.md).
+ * and 2 internal and gives no pin count.  Banks 1 and 2 hold 6 and 20 entries [M] (docs/gpio.md);
+ * the numbering 28-33 and 34-53 is [U].
  */
 #define	RP1GPIO_BANK1_FIRST	28
 #define	RP1GPIO_BANK2_FIRST	34

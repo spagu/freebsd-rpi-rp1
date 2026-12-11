@@ -119,9 +119,14 @@
  * device, a child of rp1.  0 or an errno: EINVAL for a device that is
  * not an rp1 child or an unknown id, ENOENT for an id no generator is
  * known for, ENXIO for a rate rp1 cannot decode, EPERM for a clock rp1
- * must not switch (clk_sys, and clk_pwm1 unless hw.rp1.pwm1=1).
+ * must not switch (clk_sys, generators 0 to 2, and clk_pwm1 unless
+ * hw.rp1.pwm1=1).  A generator that may run without its enable bit (a
+ * source in CTRL [1:0]) is never taken over: enable does not set it and
+ * disable never stops it; rp1ClockStart() answers EBUSY.
  * Enable and disable count: the generator is stopped on the last
- * disable, and only if rp1 started it.
+ * disable, and only if rp1 started it.  clk_pwm1 is never counted and
+ * never stopped: with hw.rp1.pwm1=1 its enable sets the bit when it is
+ * off and its disable returns 0 and leaves it running.
  */
 int	rp1ClockRate(device_t child, u_int clock, uint64_t *hz);
 int	rp1ClockEnable(device_t child, u_int clock);
@@ -131,10 +136,12 @@ int	rp1ClockDisable(device_t child, u_int clock);
  * Set a stopped generator to hz from the 50 MHz crystal and start it.
  * 0 also when it already runs with the same words; EBUSY when it runs
  * with others; EINVAL for a rate the divider cannot give; other errors
- * as above.  clk_pwm1 is not counted and never stopped by rp1: it must
- * outlive its user (the fan).  Any other clock counts one user like
- * rp1ClockEnable(): undo it with rp1ClockDisable(), which stops the
- * generator and puts back its old words if rp1ClockStart() wrote them.
+ * as above.  clk_pwm1 is not counted and never stopped by rp1, also
+ * not at rp1's detach: it must outlive its user (the fan).  No other
+ * clock id can be mapped onto its generator.  Any other clock counts
+ * one user like rp1ClockEnable(): undo it with rp1ClockDisable(), which
+ * stops the generator and puts back its old words if rp1ClockStart()
+ * wrote them.
  */
 int	rp1ClockStart(device_t child, u_int clock, uint64_t hz);
 

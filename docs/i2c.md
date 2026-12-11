@@ -1,6 +1,6 @@
 # I2C (rp1iic)
 
-`rp1iic` attaches the stock `ig4iic` core (`sys/dev/ichiic/ig4_iic.c`) to the seven I2C children of `rp1`. Marks and source names as in [hardware.md](hardware.md). Attach and a bus scan without a device have run on the board ("Board results"); the test with a device waits for one.
+`rp1iic` attaches the stock `ig4iic` core (`sys/dev/ichiic/ig4_iic.c`) to the seven I2C children of `rp1`. Marks and source names as in [hardware.md](hardware.md). Attach, scans, writes and reads with a device have run on the board at 100 and 400 kHz ("Board results"); the SCL period itself is not timed.
 
 ## Facts
 
@@ -9,8 +9,8 @@
 | Seven instances of Synopsys DW_apb_i2c v2.02, master by default, standard, fast and fast-plus mode, 32-entry FIFOs, one interrupt each, all on `clk_sys` | **[R]** RP1 datasheet, section 3.5 |
 | Blocks at `0x070000 + n * 0x4000`, vectors 7 to 13 | **[R]** RP1 datasheet Table 51, `edk2:Rp1.h`; [interrupts.md](interrupts.md) |
 | Four instances reach bank 0 (I2C0 to I2C3) | **[R]** RP1 datasheet, section 3.5 and [gpio.md](gpio.md) |
-| `clk_sys` is "typically 200MHz" | **[R]** RP1 datasheet, section 2.5.2; on the board **[U]** ([clocks.md](clocks.md)) |
-| The register layout is the DesignWare one `ig4_reg.h` has (`IC_CON` 0, `SS_SCL_HCNT` `0x14`, `IC_ENABLE` `0x6c`, `IC_ENABLE_STATUS` `0x9c`, `COMP_VER` `0xf8`); the RP1 datasheet lists no register table of the block | **[U]**; check: `COMP_VER` (offset `0xf8`) reads non-zero before attach |
+| `clk_sys` is "typically 200MHz" | **[R]** RP1 datasheet, section 2.5.2; on the board 200 MHz **[M]** ([clocks.md](clocks.md)) |
+| The register layout is the DesignWare one `ig4_reg.h` has (`IC_CON` 0, `SS_SCL_HCNT` `0x14`, `IC_ENABLE` `0x6c`, `IC_ENABLE_STATUS` `0x9c`, `COMP_VER` `0xf8`); the RP1 datasheet lists no register table of the block | **[M]** for the identification words: before any attach all seven blocks read `COMP_PARAM1` (`0xf4`) `0x001f1fea`, `COMP_VER` (`0xf8`) `0x3230322a` ("202*", v2.02) and `COMP_TYPE` (`0xfc`) `0x44570140`, the value `ig4_reg.h` names `IG4_COMP_TYPE`; with `ig4_reg.h`'s fields `COMP_PARAM1` gives 32-entry transmit and receive FIFOs, fast mode as highest speed and 32-bit data **[M]**. The other offsets are exercised by the transfers under "Board results" |
 | `ig4iic` drives plain DesignWare blocks as `IG4_EMAG`: no extra registers, `ic_clock_rate` 100 MHz | **[R]** `sys/dev/ichiic/ig4_iic.c:92-94`, `ig4_var.h` (`IG4_HAS_ADDREGS`) |
 
 ## Route: the core inside rp1iic.ko
@@ -19,7 +19,7 @@
 
 - `driver/rp1iic/rp1iic_core.c` is one line of substance: `#include <dev/ichiic/ig4_iic.c>`. The file from `${SYSDIR}` is used unmodified; including it, not listing it in `SRCS`, is what lets `rp1iicCoreKeepTimings()` set the core's static `ig4_timings` (below).
 - `rp1iic.c` is the front-end, patterned on `ig4_acpi.c`: probe, attach, detach, suspend, resume, the `bus_generic_*` resource methods and the three `iicbus_*` methods of the core.
-- **Not together with `ig4.ko`.** Both contain the core and both register the module name `ig4iic` (`MODULE_VERSION(ig4iic, 1)`, `DRIVER_MODULE(iicbus, ig4iic, ...)`), so the second `kldload` fails with `EEXIST`. On a Pi 5 under this firmware nothing loads `ig4.ko` ([background.md](background.md)); if it is loaded, `kldunload ig4` first. This is **[U]** until built; check: `kldload ig4; kldload rp1iic` gives `EEXIST`, `kldunload ig4; kldload rp1iic` works.
+- **Not together with `ig4.ko`.** Both contain the core and both register the module name `ig4iic` (`MODULE_VERSION(ig4iic, 1)`, `DRIVER_MODULE(iicbus, ig4iic, ...)`), so the second `kldload` fails with `EEXIST`. On a Pi 5 under this firmware nothing loads `ig4.ko` ([background.md](background.md)); if it is loaded, `kldunload ig4` first. `kldload ig4` while `rp1iic` is loaded fails on the board **[M]**; with `ig4.ko` loaded first, `kldload rp1iic.ko` fails with "module already loaded or in kernel" (`EEXIST`) and the console prints "interface ig4iic.1 already present in the KLD 'ig4.ko'!" **[M]**; `ig4.ko` alone attaches to nothing on this board **[M]**.
 - **Source on the board.** The build needs `sys/dev/ichiic/ig4_iic.c`, `ig4_reg.h`, `ig4_var.h` and the `dev/iicbus` headers under `SYSDIR`. If `/usr/src/sys` lacks them, take `src.txz` of the same release and patch level from the FreeBSD project and extract only those directories: `tar -C / -xf src.txz usr/src/sys/dev/ichiic usr/src/sys/dev/iicbus` **[U]** (path inside the archive to be checked with `tar -tf`). The Makefile also needs `pci_if.h`, `smbus_if.h` and `acpi_if.h`, which `bsd.kmod.mk` generates from `sys/dev`.
 - **Alternative, not taken:** a FreeBSD patch that exports the core (a `ig4iic_*` symbol list, or a shared `ig4core` module). It would let `ig4.ko` and `rp1iic.ko` coexist but needs a kernel change. It remains a candidate for an upstream submission.
 
@@ -52,7 +52,7 @@ This module does not change pins. Before a bus carries data its two pins must be
 
 ## Board test: bus scan with a known device
 
-Steps 1, 6 and the cycles of 7 done ("Board results"); the rest needs one I2C device with a known address and a documented register (for example an EEPROM or a sensor) on header pins 3, 5, 1 (3.3 V) and 6 (ground). `rp1fan` stays loaded and untouched.
+Steps 1 to 3, 6 and 7 are done ("Board results"), also at 400 kHz; step 4 needs a device with long reads (an EEPROM) and step 5 at 400 kHz is not counted. The steps need one I2C device with a known address and a documented register (for example an EEPROM or a sensor) on header pins 3, 5, 1 (3.3 V) and 6 (ground). `rp1fan` stays loaded and untouched.
 
 1. `kldload rp1 rp1gpio rp1iic iic`; `dmesg | grep -e 'RP1 I2C' -e iicbus`. I2C1 is the child with `RP1_IVAR_UNIT` 1; `iicbusN` and `/dev/iicN` numbers follow attach order, so with one controller attached it is `iic0`. To attach only I2C1 would take a driver change; with all seven attached the instance is told by the `RP1 I2C1 (DesignWare)` description in `devinfo -v`.
 2. Pins to the I2C function (precondition). `i2c -f /dev/iicN -s` lists exactly the device's address, 100 times in 100 runs, and no other.
@@ -75,3 +75,4 @@ All **[M]**, Pi 5, `rp1fan` running. The first four items ran with nothing on th
 - **Step 3, reads.** The expander returns its port: written `f0` read `f0`, `40` read `40`, `f8` read `f0`, `08` read `00` (pin P3 drives the backlight transistor, which holds it low on read). 1000 of 1000 reads equal.
 - **400 kHz.** `kenv hw.rp1iic.speed=400000` before `kldload rp1iic`: scan 20 of 20 only `0x27`, 1000 of 1000 reads `f0`, the text write works, 1286 rising SCL edges for one two-line write. The bus rate itself is not timed: step 4 needs a device with long reads (an EEPROM), and step 5 interrupts at 400 kHz are not counted.
 - **Scan timing at 100 and 400 kHz, no device on the bus.** `i2c -f /dev/iic1 -s`, GPIO2 and 3 in function 3, 20 scans of 126 probes each: nothing answers at either speed, both lines idle high on the pad pull-ups. 20 scans take 0.326 s at `hw.rp1iic.speed=100000` and 0.151 s at 400000, 129 us and 60 us per probe; vector 8 counts 126 per scan in both **[M]**. The difference of 69 us per probe over 9 clock periods is 7.7 us, against 7.5 us between 100 and 400 kHz, so both rates agree with the setting to roughly 10 % **[M]**. The rising-edge counter on GPIO3 reads 1259 per scan at 100 kHz (10 per probe) but only about 503 at 400 kHz **[M]**: edges that arrive close together are counted once, so it cannot count SCL at 400 kHz. The SCL period itself is not measured **[U]**; check: a scope on SCL, high plus low time within 5 % of 10 us and 2.5 us. Step 4 (a long read from a device) stays open **[U]**.
+- **Later run with nothing on the header.** GPIO2 and 3 in function 3, `ig4iic1` is `RP1 I2C1` and `/dev/iic1`: 20 of 20 scans list no device **[M]**.

@@ -3,7 +3,7 @@
 .\"
 .\" Copyright (c) 2026 spagu
 .\"
-.Dd December 6, 2026
+.Dd December 11, 2026
 .Dt RP1ETH 4
 .Os
 .Sh NAME
@@ -74,7 +74,11 @@ Detach puts back every bit it changed.
 The MAC address is the one found in the MAC's address registers, else a
 random one chosen by
 .Xr cgem 4 .
-Set a fixed one with
+The Raspberry Pi 5 firmware sets none; give one with the loader tunable
+.Va hw.rp1eth.ether ,
+let the driver ask the firmware with
+.Va hw.rp1eth.mailbox
+(both below), or set one with
 .Xr ifconfig 8
 .Cm ether .
 .Sh LOADER TUNABLES
@@ -108,6 +112,23 @@ or with
 before
 .Xr kldload 8 .
 Detach puts back the address registers as found.
+.It Va hw.rp1eth.mailbox
+Set to 1 to ask the VideoCore firmware mailbox for the board's MAC
+address at attach when
+.Va hw.rp1eth.ether
+is unset or invalid.
+The address goes into the MAC's address registers before
+.Xr cgem 4
+attaches and the old pair is put back at detach.
+The request is made only on a
+.Dq Raspberry Pi 5 Model B
+(SMBIOS product) and only while no other mailbox client (rpifreq or
+mbox) is attached; otherwise, and on any error, a console line says why
+and
+.Xr cgem 4
+picks the address as without the tunable.
+Default 0 (off).
+Measured on a Pi 5: the board's address, the same on every load.
 .El
 .Sh DIAGNOSTICS
 .Bl -diag
@@ -149,6 +170,8 @@ to give it one.
 Nothing before the operating system sets a MAC address; the first attach
 after boot picks a random one unless
 .Va hw.rp1eth.ether
+or
+.Va hw.rp1eth.mailbox
 is set.
 Which side adds the RGMII delays, and which RP1 clocks feed the MAC, have
 not been checked; the defaults carry 1000BASE-T traffic.

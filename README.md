@@ -1,6 +1,6 @@
 <h1 align="center">freebsd-rpi-rp1</h1>
 
-<p align="center">FreeBSD 15.1 loadable modules for the RP1 I/O chip of the Raspberry Pi 5: GPIO, Ethernet, PWM, UARTs, I2C, SPI. <b>Release 0.1.0, host-tested and run on a Pi 5: GPIO, edge interrupts, Ethernet at 1000 Mbit/s and PWM1 pass their board tests; UART, I2C and SPI pass their loop-back and device tests on the header (SPI up to 50 MHz); PWM0 waits for its clock.</b></p>
+<p align="center">FreeBSD 15.1 loadable modules for the RP1 I/O chip of the Raspberry Pi 5: GPIO, Ethernet, PWM, UARTs, I2C, SPI. <b>Release 0.1.0, host-tested and run on a Pi 5: GPIO, edge interrupts, Ethernet at 1000 Mbit/s and PWM1 pass their board tests; UART, I2C and SPI pass their loop-back and device tests on the header (SPI up to 50 MHz); PWM0 runs from `clk_pwm0`, generator 6.</b></p>
 
 <p align="center">
   <img alt="Licence BSD-2-Clause" src="https://img.shields.io/badge/licence-BSD--2--Clause-6E7781?style=flat-square&labelColor=1f2328">
@@ -21,10 +21,10 @@ All function modules depend on `rp1` (contract `RP1_BUS_VERSION` 3, one version 
 | `rp1` | bus: ACPI `\_SB_.RP1B`, chip id, clocks, interrupts over the shared line, child devices | `acpi` | none (see the design) | [bus-design](docs/bus-design.md), [clocks](docs/clocks.md), [interrupts](docs/interrupts.md) |
 | `rp1gpio` | 54 pins as `gpio(4)`, all writable except the fan pin; edge counting and pin function on bank 0; optional `led(4)` device (`hw.rp1gpio.led.pin`) | `gpiobus` | [rp1gpio(4)](man/rp1gpio.4) | [gpio](docs/gpio.md) |
 | `rp1pwm` | PWM1 with `hw.rp1.pwm1=1` as `pwmbus(4)`; PWM0 on GPIO 12 to 15 as `pwmbus(4)` | `pwmbus` | [rp1pwm(4)](man/rp1pwm.4) | [pwm](docs/pwm.md) |
-| `rp1eth` | Ethernet through the stock `cgem(4)`; takes the PHY out of reset (GPIO32); refuses on kernels with INVARIANTS | `rp1gpio` | [rp1eth(4)](man/rp1eth.4) | [ethernet](docs/ethernet.md) |
+| `rp1eth` | Ethernet through the stock `cgem(4)`; takes the PHY out of reset (GPIO32); MAC address from `hw.rp1eth.ether` or, with `hw.rp1eth.mailbox=1`, from the firmware; refuses on kernels with INVARIANTS | `rp1gpio` | [rp1eth(4)](man/rp1eth.4) | [ethernet](docs/ethernet.md) |
 | `rp1uart` | header UARTs as `uart(4)` PL011 | none | [rp1uart(4)](man/rp1uart.4) | [uart](docs/uart.md) |
 | `rp1iic` | I2C through the unmodified `ig4_iic.c`; cannot coexist with `ig4.ko`; needs the `dev/ichiic` sources on the build host | none | [rp1iic(4)](man/rp1iic.4) | [i2c](docs/i2c.md) |
-| `rp1spi` | DW_apb_ssi controllers as `spibus(4)`, `spigen(4)`; register map unverified | `spibus` | [rp1spi(4)](man/rp1spi.4) | [spi](docs/spi.md) |
+| `rp1spi` | DW_apb_ssi controllers as `spibus(4)`, `spigen(4)`; register map confirmed on SPI0 and SPI8 by write and read-back (the datasheet prints none) | `spibus` | [rp1spi(4)](man/rp1spi.4) | [spi](docs/spi.md) |
 
 ## Build, install, load
 
@@ -44,10 +44,10 @@ Loading changes nothing in the fan's PWM channel; after any unload the fan keeps
 
 | Command | Needs | Does |
 | --- | --- | --- |
-| `make test` | a C compiler | host tests of the 11 `driver/*/*_logic.c` files, `tools/rp1peek`, `tools/spilb` and the `SRCS` parser of `tools/buildcheck.sh` |
+| `make test` | a C compiler | host tests of the 11 `driver/*/*_logic.c` files, `tools/rp1peek`, `tools/spilb`, the `SRCS` parser of `tools/buildcheck.sh` and `tools/loadcycle.sh` against stubbed commands (`tests/test_loadcycle.sh`) |
 | `make coverage` | a C compiler, gcov | the same, fails below 98% of lines in a file (now 100%) |
 | `make buildcheck` | clang or Docker, FreeBSD 15.1 sources in `FBSD_SRC` | syntax check of the 38 kernel files against the 15.1 headers, each module with only the `*_if.h` headers of its own `SRCS` |
-| `make cycle` | FreeBSD, root, built modules | `tools/loadcycle.sh`: 20 load and unload cycles of all seven modules; passes when every step succeeds, no module stays loaded, `devinfo` is as before and the kernel printed no panic, fault or error line. `make cycle CYCLEFLAGS=-x` on a board without RP1 also fails if `rp1` attaches |
+| `make cycle` | FreeBSD, root, built modules | `tools/loadcycle.sh`: 20 load and unload cycles of all seven modules; passes when every step succeeds, no module stays loaded, `devinfo` is as before and the kernel printed no panic, fault or error line. `make cycle CYCLEFLAGS=-x` on a board without RP1 also fails if `rp1` attaches. Only the seven modules of this repository are counted, by whole name; kernel lines are compared as saved text, so a wrapped message buffer does not hide them |
 
 ## Status
 
@@ -60,8 +60,8 @@ Board results, Pi 5 with FreeBSD 15.1 GENERIC and the fan module running (each d
 | 3 | `rp1gpio` | 54 pins, fan pin refused, 100 of 100 read-backs, restore exact, `led(4)` |
 | 4 | `rp1gpio` + `rp1` | 250 of 250 GPIO edges counted, one interrupt each, USB unaffected |
 | 5 | `rp1eth` | 1000BASE-T, DHCP, 100 MiB both ways with equal SHA-256, 20 of 20 cycles with a lease |
-| 6 | `rp1pwm` | PWM1 duty measured on the fan pin; `rp1fan` runs as its client; PWM0 at 1 kHz counts 10000 edges in 10 s on GPIO12, duty and inversion as set; `clk_pwm0` is generator 6 |
-| 7 | `rp1uart`, `rp1iic`, `rp1spi` | attach; 20 of 20 cycles of all modules; with wires: UART0 loop-back 100 of 100 at 115200, SPI0 loop-back 1 to 50 MHz in all four modes (100 MHz fails, one bit late), I2C1 device at `0x27` written and read at 100 and 400 kHz |
+| 6 | `rp1pwm` | PWM1 duty measured on the fan pin; `rp1fan` runs as its client; PWM0 at 1 kHz counts 10000 edges in 10 s on GPIO12, duty and inversion as set; `clk_pwm0` is generator 6; a period is RANGE + 1 ticks, 100 kHz counts 999872 to 999890 edges in 10 s |
+| 7 | `rp1uart`, `rp1iic`, `rp1spi` | attach; 20 of 20 cycles of all modules; with wires: UART0 loop-back 100 of 100 at 115200, SPI0 loop-back 32 of 32 sizes and modes at 1 MHz, 1 to 50 MHz in modes 0 and 3 (100 MHz fails, one bit late), I2C1 device at `0x27` written and read at 100 and 400 kHz |
 
 Boards without RP1: the chip exists only on the Raspberry Pi 5, so on any other board the modules have nothing to drive. On a Raspberry Pi 3 Model B (BCM2837, FreeBSD 15.1 GENERIC, device tree boot, no ACPI devices and no PCI) all seven modules and both tools build from the same sources, `tools/loadcycle.sh -x` passes 20 of 20 cycles, `rp1` attaches 0 of 20 times, `devinfo` stays the same and the kernel prints nothing **[M]**. That is the whole result there: the board's own GPIO, UART, SPI and I2C belong to the base system's drivers for its SoC, not to this repository.
 

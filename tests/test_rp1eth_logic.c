@@ -17,6 +17,7 @@
 #include "rp1eth_reg.h"
 
 int	testEther(void);	/* test_rp1eth_mac.c */
+int	testMbox(void);		/* test_rp1eth_mbox.c */
 
 static uint32_t
 get32(const uint8_t *p)
@@ -229,5 +230,6 @@ main(void)
 	testPlanWorst();
 	testOfRoute();
 	checkFailures += testEther();
+	checkFailures += testMbox();
 	return (CHECK_DONE("test_rp1eth_logic"));
 }

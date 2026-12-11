@@ -4,7 +4,7 @@
 
 KMOD=	rp1eth
 SRCS=	rp1eth.c rp1eth_cfg.c rp1eth_fdt.c rp1eth_logic.c rp1eth_mac.c \
-	rp1eth_of.c
+	rp1eth_mbox.c rp1eth_mbox_logic.c rp1eth_of.c
 SRCS+=	bus_if.h device_if.h ofw_bus_if.h
 
 CFLAGS+=	-I${.CURDIR}/../include

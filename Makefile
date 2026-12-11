@@ -14,6 +14,7 @@ help:
 	@echo "make buildcheck  syntax check of the kernel files, no FreeBSD needed"
 	@echo "make modules     build every module under driver/ (FreeBSD)"
 	@echo "make -C tools/rp1peek  read-only register dump module (FreeBSD)"
+	@echo "make -C tools/spilb    SPI loop-back tool for spigen(4) (FreeBSD)"
 	@echo "make install     modules to KMODDIR, man pages to MANDIR (root)"
 	@echo "make load        load rp1, then MODS; show the log (root)"
 	@echo "make unload      unload MODS in reverse, then rp1; the fan runs on"

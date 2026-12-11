@@ -137,19 +137,39 @@ rp1ethEtherParse(const char *s, uint8_t mac[RP1ETH_ETHER_LEN])
 			return (EINVAL);
 		m[i] = (uint8_t)(hi << 4 | lo);
 	}
-	if ((m[0] & 0x01) != 0 ||
-	    (m[0] | m[1] | m[2] | m[3] | m[4] | m[5]) == 0)
+	if (!rp1ethEtherUsable(m))
 		return (EADDRNOTAVAIL);
 	memcpy(mac, m, sizeof(m));
 	return (0);
 }
 
-enum rp1ethEtherSource
-rp1ethEtherSourceGet(bool tunableSet, int error)
+bool
+rp1ethEtherUsable(const uint8_t mac[RP1ETH_ETHER_LEN])
 {
 
-	return (tunableSet && error == 0 ? RP1ETH_ETHER_TUNABLE :
-	    RP1ETH_ETHER_FOUND);
+	return ((mac[0] & 0x01) == 0 &&
+	    (mac[0] | mac[1] | mac[2] | mac[3] | mac[4] | mac[5]) != 0);
+}
+
+enum rp1ethEtherSource
+rp1ethEtherSourceGet(bool tunableSet, int tunableError, bool mboxAsked,
+    int mboxError)
+{
+
+	if (tunableSet && tunableError == 0)
+		return (RP1ETH_ETHER_TUNABLE);
+	if (mboxAsked && mboxError == 0)
+		return (RP1ETH_ETHER_MAILBOX);
+	return (RP1ETH_ETHER_FOUND);
+}
+
+bool
+rp1ethEtherAskMailbox(bool tunableSet, int tunableError, bool mboxOn)
+{
+
+	return (mboxOn &&
+	    rp1ethEtherSourceGet(tunableSet, tunableError, false, 0) !=
+	    RP1ETH_ETHER_TUNABLE);
 }
 
 void

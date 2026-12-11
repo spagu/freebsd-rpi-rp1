@@ -9,14 +9,15 @@
  * non-zero SPEC_ADDR pair, else a random address (if_cgem.c:244-290).
  * Nothing before the OS writes SPEC_ADDR on the Pi 5 and no table the
  * firmware hands over carries the board's address (docs/ethernet.md), so
- * the address is the loader tunable hw.rp1eth.ether or, without it,
- * what cgem does by itself.
+ * the address is, first match wins: the loader tunable hw.rp1eth.ether;
+ * with hw.rp1eth.mailbox=1, the board's address from the firmware
+ * mailbox (rp1eth_mbox.c); otherwise what cgem does by itself.
  *
- * With the tunable, rp1eth maps the GEM (memory rid 0) for a moment
- * before cgem's attach, keeps the pair it finds, writes the tunable's,
+ * With an address, rp1eth maps the GEM (memory rid 0) for a moment
+ * before cgem's attach, keeps the pair it finds, writes the address,
  * and releases the mapping for cgem.  The mirror, after cgem's detach or
- * a failed attach, puts the kept pair back, so an unload with the tunable
- * unset leaves the MAC as it would be without it.
+ * a failed attach, puts the kept pair back, so an unload with neither
+ * source leaves the MAC as it would be without them.
  */
 
 #include <sys/param.h>
@@ -67,12 +68,17 @@ rp1ethMacWrite(struct resource *res, uint32_t bottom, uint32_t top)
 void
 rp1ethMacAttach(device_t dev, struct rp1ethState *st)
 {
+	static const char *const from[] = {
+		[RP1ETH_ETHER_TUNABLE] = "hw.rp1eth.ether",
+		[RP1ETH_ETHER_MAILBOX] = "the firmware mailbox",
+	};
 	char str[RP1ETH_ETHER_STRLEN + 2];
 	uint8_t mac[RP1ETH_ETHER_LEN];
+	enum rp1ethEtherSource src;
 	struct resource *res;
 	uint32_t bottom, top;
-	bool set;
-	int error;
+	bool asked, set;
+	int error, mboxError, mboxOn;
 
 	/* One byte more than an address: a longer value is refused. */
 	str[0] = '\0';
@@ -82,7 +88,12 @@ rp1ethMacAttach(device_t dev, struct rp1ethState *st)
 		device_printf(dev, "hw.rp1eth.ether \"%s\" ignored: %s\n", str,
 		    error == EADDRNOTAVAIL ? "zero or multicast address" :
 		    "not xx:xx:xx:xx:xx:xx");
-	if (rp1ethEtherSourceGet(set, error) != RP1ETH_ETHER_TUNABLE)
+	mboxOn = 0;
+	TUNABLE_INT_FETCH("hw.rp1eth.mailbox", &mboxOn);
+	asked = rp1ethEtherAskMailbox(set, error, mboxOn == 1);
+	mboxError = asked ? rp1ethMboxMac(dev, st, mac) : 0;
+	src = rp1ethEtherSourceGet(set, error, asked, mboxError);
+	if (src == RP1ETH_ETHER_FOUND)
 		return;
 	res = rp1ethMacMap(dev);
 	if (res == NULL)
@@ -93,8 +104,8 @@ rp1ethMacAttach(device_t dev, struct rp1ethState *st)
 	rp1ethMacWrite(res, bottom, top);
 	bus_release_resource(dev, res);
 	st->macWritten = true;
-	device_printf(dev, "MAC address from hw.rp1eth.ether; SPEC_ADDR was "
-	    "%#x %#x\n", st->macBottom, st->macTop);
+	device_printf(dev, "MAC address from %s; SPEC_ADDR was %#x %#x\n",
+	    from[src], st->macBottom, st->macTop);
 }
 
 /* Mirror of rp1ethMacAttach(): the pair as it was found. */
@@ -103,6 +114,7 @@ rp1ethMacDetach(device_t dev, struct rp1ethState *st)
 {
 	struct resource *res;
 
+	rp1ethMboxDetach(st);
 	if (!st->macWritten)
 		return;
 	st->macWritten = false;

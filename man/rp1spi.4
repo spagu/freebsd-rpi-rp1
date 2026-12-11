@@ -3,7 +3,7 @@
 .\"
 .\" Copyright (c) 2026 spagu
 .\"
-.Dd December 6, 2026
+.Dd December 11, 2026
 .Dt RP1SPI 4
 .Os
 .Sh NAME
@@ -94,7 +94,9 @@ with
 .It
 The register layout is that of the DW_apb_ssi IP; the RP1 datasheet does
 not print it.
-The registers a transfer needs work on the board; the rest are unverified.
+The registers a transfer needs, and RX_SAMPLE_DLY, were confirmed on the
+board by write and read-back; the bits of SR, IMR, ISR and ICR are
+unverified.
 .It
 At 100 MHz (divider 2) every received byte arrives one bit late: the
 receive sample delay is 0 by default.

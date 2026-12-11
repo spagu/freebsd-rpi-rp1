@@ -1,6 +1,6 @@
 # UARTs (rp1uart)
 
-`rp1uart` attaches the stock `uart(4)` PL011 class to the six UART children of `rp1`. Marks and source names as in [hardware.md](hardware.md). Attach, transmit, the baud clock and the loop-back with a jumper have run on the board ("Board results"); the PL011 peripheral id is not read yet.
+`rp1uart` attaches the stock `uart(4)` PL011 class to the six UART children of `rp1`. Marks and source names as in [hardware.md](hardware.md). Attach, transmit, the baud clock and the loop-back with a jumper have run on the board ("Board results"); the PL011 peripheral id reads as a PL011 part number ("Board results").
 
 ## Facts
 

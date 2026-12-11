@@ -50,15 +50,52 @@ dir=${1:-$(dirname "$0")/../driver}
 for m in $loadOrder; do
 	[ -f "$dir/$m/$m.ko" ] || { echo "loadcycle: no $dir/$m/$m.ko" >&2; exit 2; }
 done
+# Whole-name count of this repository's modules in kldstat(8) output on
+# stdin.  The names are matched exactly: rp1.ko is not rp1fan.ko (the
+# resident fan module of another project) and not rp1gpio.ko.
+countOurModules()
+{
+	awk -v mods="$loadOrder" '
+	BEGIN { n = split(mods, a, " "); for (k = 1; k <= n; k++) ours[a[k] ".ko"] = 1 }
+	$NF in ours { c++ }
+	END { print c + 0 }'
+}
+
+# newLines old new: prints the lines of file new that were not in file old.
+# The message buffer is a ring: it either grew (old is a prefix of new) or
+# wrapped (the top of old fell off, so a tail of old is a prefix of new).
+# Find the longest tail of old that opens new; what follows it is new.  No
+# such tail (everything old was pushed out): all of new is new.
+newLines()
+{
+	awk '
+	FNR == NR { o[++no] = $0; next }
+	{ w[++nw] = $0 }
+	END {
+		for (d = 0; d < no; d++) {
+			m = no - d
+			if (m > nw)
+				continue
+			for (k = 1; k <= m && o[d + k] == w[k]; k++)
+				;
+			if (k > m)
+				break
+		}
+		start = (d < no) ? no - d + 1 : 1
+		for (k = start; k <= nw; k++)
+			print w[k]
+	}' "$1" "$2"
+}
+
 if kldstat -q -n rp1.ko 2>/dev/null; then
 	echo "loadcycle: rp1 is already loaded; unload it first" >&2
 	exit 2
 fi
 
-before=$(mktemp) after=$(mktemp)
-trap 'rm -f "$before" "$after"' EXIT
+before=$(mktemp) after=$(mktemp) msgBefore=$(mktemp) msgAfter=$(mktemp)
+trap 'rm -f "$before" "$after" "$msgBefore" "$msgAfter"' EXIT
 devinfo > "$before"
-dmesgStart=$(dmesg | wc -l)
+dmesg > "$msgBefore"
 
 good=0
 attached=0
@@ -88,7 +125,7 @@ if [ "$expectAbsent" -eq 1 ] && [ "$attached" -ne 0 ]; then
 	status=1
 fi
 
-left=$(kldstat | grep -c 'rp1[a-z]*\.ko')
+left=$(kldstat | countOurModules)
 echo "modules left loaded: $left"
 [ "$left" -eq 0 ] || status=1
 
@@ -101,7 +138,8 @@ else
 	status=1
 fi
 
-noise=$(dmesg | tail -n +$((dmesgStart + 1)) | grep -c -i -E 'panic|fault|error')
+dmesg > "$msgAfter"
+noise=$(newLines "$msgBefore" "$msgAfter" | grep -c -i -E 'panic|fault|error')
 echo "kernel lines with panic, fault or error: $noise"
 [ "$noise" -eq 0 ] || status=1
 

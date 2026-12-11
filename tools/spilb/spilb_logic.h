@@ -54,6 +54,9 @@ int	spilbDump(char *buf, size_t bufSize, const uint8_t *tx,
 /* Writes the final result line into buf; returns its length. */
 int	spilbReport(char *buf, size_t bufSize, const struct spilbArgs *args,
 	    int equal, long usec);
+/* True when the round just found unequal is the first one: all earlier
+ * rounds (equal counts them) matched. */
+bool	spilbFirstMismatch(int equal, int round);
 /* Process exit status: 0 when every round matched, 3 otherwise. */
 int	spilbExitCode(int equal, int rounds);
 

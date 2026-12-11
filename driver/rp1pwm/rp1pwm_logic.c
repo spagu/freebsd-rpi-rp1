@@ -41,13 +41,14 @@ rp1pwmNsToTicks(uint64_t hz, uint32_t ns, uint32_t *ticks)
 }
 
 uint32_t
-rp1pwmTicksToNs(uint64_t hz, uint32_t ticks)
+rp1pwmTicksToNs(uint64_t hz, uint64_t ticks)
 {
 	uint64_t ns;
 
+	/* Callers give ticks of at most 2^32: the product fits. */
 	if (hz == 0)
 		return (0);
-	ns = ((uint64_t)ticks * RP1PWM_NS_PER_SEC + hz / 2) / hz;
+	ns = (ticks * RP1PWM_NS_PER_SEC + hz / 2) / hz;
 	return (ns > UINT32_MAX ? UINT32_MAX : (uint32_t)ns);
 }
 
@@ -65,11 +66,19 @@ rp1pwmConfigTicks(uint64_t hz, uint32_t periodNs, uint32_t dutyNs,
 		error = rp1pwmNsToTicks(hz, dutyNs, &d);
 	if (error != 0)
 		return (error);
-	if (r == 0)
+	/* RANGE 0 would be a 1-tick period; d <= r as dutyNs <= periodNs. */
+	if (r < 2)
 		return (EINVAL);
-	*range = r;
+	*range = r - 1;
 	*duty = d;
 	return (0);
+}
+
+uint32_t
+rp1pwmRangeToNs(uint64_t hz, uint32_t range)
+{
+
+	return (rp1pwmTicksToNs(hz, (uint64_t)range + 1));
 }
 
 uint32_t
