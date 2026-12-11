@@ -128,6 +128,28 @@ creates
 A value that is no pin, or 45, is reported on the console and ignored;
 the module still loads.
 The LED is taken as active high.
+.It Va hw.rp1gpio.led.pwr.pin , Va hw.rp1gpio.led.act.pin
+Pin number, 0 to 53 except 45, of a named LED.
+The default is \-1, no LED.
+.Xr led 4
+creates
+.Pa /dev/led/pwr
+and
+.Pa /dev/led/act .
+The pin is made an output without a change of its level:
+a pin the firmware drove keeps the level it had,
+any other starts with the LED off.
+A value that is no pin, 45, or the pin of an LED named before it
+(the order is
+.Va led.pin ,
+.Va led.pwr.pin ,
+.Va led.act.pin )
+is reported on the console and that LED is left out;
+the module still loads.
+.It Va hw.rp1gpio.led.pwr.invert , Va hw.rp1gpio.led.act.invert
+0, the default, for an LED that is lit by a high level; 1 for one lit by a
+low level.
+Any other value is reported on the console and that LED is left out.
 .El
 .Sh FILES
 .Bl -tag -width ".Pa /dev/led/gpioN"
@@ -139,6 +161,12 @@ device of pin
 present when
 .Va hw.rp1gpio.led.pin
 is set.
+.It Pa /dev/led/pwr , Pa /dev/led/act
+The
+.Xr led 4
+devices of the named LEDs, each present when its
+.Va pin
+tunable is set.
 .El
 .Sh ERRORS
 .Bl -tag -width Er
@@ -170,5 +198,9 @@ GPIO32 is the reset line of the Ethernet PHY, active low;
 drives it.
 Writing to these pins can switch off part of the board.
 .Sh BUGS
-The LED is assumed to be active high;
+The LED of
+.Va hw.rp1gpio.led.pin
+is assumed to be active high;
 an active low LED shows the opposite state.
+The named LEDs have no default pin: which pins drive the board's power and
+activity LEDs has not been established.

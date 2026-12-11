@@ -5,9 +5,9 @@
  */
 
 /*
- * The parts of rp1gpio that put pins back and name the LED, without the
+ * The parts of rp1gpio that put pins back and name the LEDs, without the
  * kernel: what one pin held at attach, the writes that restore it and the
- * hw.rp1gpio.led.pin tunable.  Built into the module and into the host
+ * LED slots (hw.rp1gpio.led.*).  Built into the module and into the host
  * tests (tests/test_rp1gpio_state_logic.c).
  */
 
@@ -69,13 +69,48 @@ void		rp1gpioRestorePlan(const struct rp1gpioPinState *saved,
 		    struct rp1gpioRestore *plan);
 
 /*
- * The LED of hw.rp1gpio.led.pin: -1 is none.  rp1gpioLedConfig() reads
- * the tunable's value: 0 with *pin set when it names a writable pin,
- * ENOENT for none, EINVAL for a value that is no pin, EPERM for the
- * fan pin.  The led(4) device is /dev/led/<rp1gpioLedName()>.
+ * The LEDs, a fixed table of slots, each a led(4) device.  Slot gpio is
+ * the first one and stays as it was: hw.rp1gpio.led.pin, device
+ * /dev/led/gpio<N>, active high, driven low at attach.  The named slots
+ * pwr and act take hw.rp1gpio.led.<name>.pin and
+ * hw.rp1gpio.led.<name>.invert (0 active high, the default; 1 active
+ * low; any other value refuses that LED) and appear as /dev/led/<name>.
+ * A pin tunable of -1 (the default) means no LED.
  */
 #define	RP1GPIO_LED_NONE	(-1)
-int		rp1gpioLedConfig(long value, uint32_t *pin);
-void		rp1gpioLedName(uint32_t pin, char *name, size_t len);
+#define	RP1GPIO_LED_SLOT_GPIO	0
+#define	RP1GPIO_LED_SLOTS	3
+
+/* Name of slot (gpio, pwr, act); NULL past the table. */
+const char	*rp1gpioLedSlotName(unsigned int slot);
+
+/* Tunable name of slot: what is "pin" or "invert" (gpio has only pin). */
+void		rp1gpioLedTunable(unsigned int slot, const char *what, char *buf,
+		    size_t len);
+
+/*
+ * Check one slot's tunables: 0 with *pin and *inverted set when the pin
+ * may be an LED.  ENOENT for none, EINVAL for a value that is no pin,
+ * EPERM for the fan pin, EDOM for an invert other than 0 or 1, EBUSY for
+ * a pin in the bitmask taken (bit n: pin n belongs to an earlier slot).
+ */
+int		rp1gpioLedConfig(long value, long invert, uint64_t taken,
+		    uint32_t *pin, bool *inverted);
+
+/* The led(4) name: gpio<N> for slot gpio, else the slot's name. */
+void		rp1gpioLedName(unsigned int slot, uint32_t pin, char *name,
+		    size_t len);
+
+/*
+ * Level (true: high) a pin starts on at attach.  The legacy slot starts
+ * low.  A named LED keeps the saved OUT level when the saved OE is set;
+ * otherwise it starts logically off: low, or high when inverted.  The
+ * caller writes it to OUT before it enables the output.
+ */
+bool		rp1gpioLedInitial(bool legacy, bool savedOe, bool savedOut,
+		    bool inverted);
+
+/* The level of the pin for led(4) onoff: on is high XOR inverted. */
+bool		rp1gpioLedLevel(int onoff, bool inverted);
 
 #endif /* _RP1GPIO_STATE_LOGIC_H_ */

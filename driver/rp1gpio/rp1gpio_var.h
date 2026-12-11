@@ -17,6 +17,17 @@
 
 struct cdev;
 
+struct rp1gpioSoftc;
+
+/* One LED slot; sc is NULL while the slot is unused, cdev while no LED. */
+struct rp1gpioLed {
+	struct rp1gpioSoftc	*sc;
+	struct cdev		*cdev;
+	struct rp1gpioPin	pin;
+	uint32_t		pinNumber;
+	bool			inverted;
+};
+
 struct rp1gpioSoftc {
 	device_t		dev;
 	device_t		busdev;		/* gpiobus child */
@@ -33,9 +44,8 @@ struct rp1gpioSoftc {
 	struct rp1gpioPinState	saved[RP1_GPIO_PINS];	/* by pin number */
 	uint32_t		touched[RP1_GPIO_BANKS];	/* bank bits we changed */
 
-	/* LED, rp1gpio_led.c. */
-	struct cdev		*ledCdev;	/* NULL: no LED */
-	struct rp1gpioPin	ledPin;
+	/* LEDs, rp1gpio_led.c: one per slot of rp1gpio_state_logic.h. */
+	struct rp1gpioLed	leds[RP1GPIO_LED_SLOTS];
 
 	bool			sysctlReady;
 	struct sysctl_ctx_list	sysctlCtx;	/* freed first in detach */
@@ -64,7 +74,7 @@ void		rp1gpioStateRestore(struct rp1gpioSoftc *sc);
 void		rp1gpioTouch(struct rp1gpioSoftc *sc,
 		    const struct rp1gpioPin *p);
 
-/* The optional LED (rp1gpio_led.c); detach is safe after any attach. */
+/* The optional LEDs (rp1gpio_led.c); detach is safe after any attach. */
 void		rp1gpioLedAttach(struct rp1gpioSoftc *sc);
 void		rp1gpioLedDetach(struct rp1gpioSoftc *sc);
 

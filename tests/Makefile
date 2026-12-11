@@ -8,7 +8,7 @@
 #   test_rp1gpio_logic    driver/rp1gpio/rp1gpio_logic.c (pins, registers,
 #                         edges, functions; test_rp1gpio_edge.c is linked in)
 #   test_rp1gpio_state_logic  driver/rp1gpio/rp1gpio_state_logic.c (restore
-#                         plan, LED pin; rp1gpio_logic.c is linked in)
+#                         plan, LED slots; rp1gpio_logic.c is linked in)
 #   test_rp1spi_logic     driver/rp1spi/rp1spi_logic.c (dividers, CTRLR0, FIFO)
 #   test_rp1uart_logic    driver/rp1uart/rp1uart_logic.c (instances, rclk)
 #   test_rp1pwm_logic     driver/rp1pwm/rp1pwm_logic.c (ns/ticks, register words)
