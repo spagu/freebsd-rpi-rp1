@@ -1,0 +1,2 @@
+Kernel modules for the RP1 southbridge of the Raspberry Pi 5: the rp1 bus driver
+and its function modules rp1gpio, rp1pwm, rp1eth, rp1uart, rp1iic and rp1spi.

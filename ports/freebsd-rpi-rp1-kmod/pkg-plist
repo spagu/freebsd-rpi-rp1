@@ -1,0 +1,7 @@
+/%%KMODDIR%%/rp1.ko
+/%%KMODDIR%%/rp1eth.ko
+/%%KMODDIR%%/rp1gpio.ko
+/%%KMODDIR%%/rp1iic.ko
+/%%KMODDIR%%/rp1pwm.ko
+/%%KMODDIR%%/rp1spi.ko
+/%%KMODDIR%%/rp1uart.ko
