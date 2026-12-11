@@ -4,6 +4,10 @@ All notable changes to this project will be documented in this file.
 
 ## [Unreleased]
 
+## [0.2.0]
+
+PWM0 works, clock guards, the MAC address for `cgem0`, named LEDs in `rp1gpio` and scripts for the board procedures. The named LEDs and the four new board scripts have passed the host tests and the syntax check only; they have not run on a board.
+
 ### Added
 - Board scripts with host tests against stubbed commands, none run on a board yet: `tools/ledcheck.sh` (named LEDs of `rp1gpio` on pin 30: `pwr`, `act`, `invert`, refusals, unload while flashing; #1), `tools/spisweep.sh` (`rxSampleDelay` 0 to 6 at 100 MHz, modes 0 and 3, then 1 to 50 MHz with the lowest passing value; flags a run more than 4 times slower than the others at its rate), `tools/iiccheck.sh` (I2C1 scan, reads, timed long read and interrupt count at 100 and 400 kHz) and `tools/ethcheck.sh` (`cgem0`, PHY, link, MAC address, interrupt count, reload cycles; no DHCP client, the default route is checked to stay as found). Each puts back what it changed, also after a failure. What each assumes about command output on the board is listed in its header and is settled by the first run.
 - `rp1gpio`: named `led(4)` devices `/dev/led/pwr` and `/dev/led/act` beside `/dev/led/gpio<N>` (#1). Loader tunables `hw.rp1gpio.led.pwr.pin` and `hw.rp1gpio.led.act.pin` (default -1, none) and `hw.rp1gpio.led.<name>.invert` (0 active high, 1 active low). A named LED does not change its pin's level at attach: a pin the firmware drove keeps its level, any other starts off. The fan pin, a value that is no pin, an invert other than 0 or 1 and a pin an earlier LED has are refused with a message and the module still loads. `hw.rp1gpio.led.pin` behaves as before. No default pins: which pins drive the Pi 5's PWR and ACT LEDs is not established (docs/gpio.md). Host tests and the syntax check only; not run on a board.
@@ -40,6 +44,9 @@ All notable changes to this project will be documented in this file.
 - Phase 7 on the Pi 5 with wires on the header. `rp1uart`: UART0 loop-back (pin 8 to 10) at 115200 baud, 100 of 100 rounds of 4096 bytes equal, no overruns, receive on interrupts, 409600 bytes within 0.04% of the wire time, 20 of 20 reload cycles. `rp1spi`: SPI0 loop-back (pin 19 to 21), 32 of 32 sizes and modes plus 8 of 8 through mmap, 1 to 50 MHz hold, CS0 and CS1 each fall once per transfer and only when selected, `cs` 4 gives `EINVAL`, 20 of 20 reload cycles. `rp1iic`: one device (an I2C port expander driving a character LCD) found at `0x27` in 100 of 100 scans, written and read back, also at 400 kHz.
 
 ### Known limitations
+- `rp1gpio`: the named LEDs `pwr` and `act` have not run on a board, and which pins drive the Pi 5's power and activity LEDs is not established (#1); there are no default pins.
+- `tools/ledcheck.sh`, `tools/spisweep.sh`, `tools/iiccheck.sh`, `tools/ethcheck.sh`: not run on a board; what each assumes about command output there is listed in its header.
+- `rp1eth`: link with the address from `hw.rp1eth.ether` or the mailbox is not shown (no carrier during the test).
 - Reading physical address `0x1f0000` through `/dev/mem` hangs the Pi 5 (seen once, while looking for the firmware's device tree); nothing in this repository does that.
 - `rp1spi`: 100 MHz (divider 2) does not hold with the default `rxSampleDelay` of 0: each received byte arrives one bit late. The delay value that fixes it is not measured; 50 MHz is the highest rate shown to work.
 - `rp1iic`: the SCL period is not measured directly (only scan times), and a read longer than one byte is not tried.
