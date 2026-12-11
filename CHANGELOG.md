@@ -5,25 +5,29 @@ All notable changes to this project will be documented in this file.
 ## [Unreleased]
 
 ### Added
-- `rp1eth`: loader tunable `hw.rp1eth.ether` sets `cgem0`'s MAC address (the Pi 5 firmware hands over none); strictly parsed, zero and multicast refused, the address registers as found put back at detach. Not yet run on the board.
-- `rp1spi`: sysctl and loader tunable `dev.spi.N.rxSampleDelay` (DW_apb_ssi RX_SAMPLE_DLY, 0 to 255 `clk_sys` cycles, default 0) for the one-bit receive shift at 100 MHz. The register offset is unverified and no value has been tried on the board.
+- `rp1eth`: loader tunable `hw.rp1eth.ether` sets `cgem0`'s MAC address (the Pi 5 firmware hands over none); strictly parsed, zero and multicast refused with a message, the previous `SPEC_ADDR` restored at detach. Measured stable over 5 reload cycles; link with it not yet shown (no carrier during the test).
+- `rp1spi`: sysctl and loader tunable `dev.spi.N.rxSampleDelay` (DW_apb_ssi RX_SAMPLE_DLY at `0xf0`, 0 to 255 `clk_sys` cycles, default 0) for the one-bit receive shift at 100 MHz. The register and its width are confirmed on the board; whether a value fixes the 100 MHz loop-back is not yet measured.
 - `tools/spilb`: SPI loop-back tool for spigen(4) (MOSI wired to MISO), with argument checks and a host-tested logic file. It builds on FreeBSD 15.1; a transfer through it has not run on the board yet.
 - `tools/loadcycle.sh` and `make cycle`: load and unload all seven modules a number of times and check that the machine is left as found (every step succeeds, no module left, `devinfo` unchanged, no panic, fault or error line); `-x` also fails when `rp1` attaches, for boards without the chip.
 
 ### Changed
-- `rp1`: `rp1ClockStart` counts users for every clock except `clk_pwm1`; the last `rp1ClockDisable` (or detach) stops a generator it started and restores its previous words. `rp1pwm` starts `clk_pwm0` from the crystal at 50 MHz instead of only enabling it; the generator stays unmapped until measured. Not yet run on the board.
+- `rp1`: `clk_pwm0` is clock generator 6 (measured: 1 kHz on GPIO12 counts 10000 edges in 10 s) and `RP1_CLK_PWM0` maps to it by default. `rp1ClockStart` counts users for every clock except `clk_pwm1`; the last `rp1ClockDisable` (or detach) stops a generator it started and restores its previous words. `rp1pwm` starts `clk_pwm0` from the crystal at 50 MHz, so the PWM0 outputs work.
 - `tools/buildcheck.sh`: each module is compiled with only the `*_if.h` headers listed in its `SRCS`, and with `FDT` defined as in GENERIC, so a missing interface header is caught on the host; `--headers` lists them; `tests/test_buildcheck.sh` covers the `SRCS` parser.
 
 ### Tested
+- `rp1pwm` PWM0 on the Pi 5: 9999 and 10000 edges in 10 s at 1 kHz, 200 of 400 reads high at 50 %, 100 of 400 at 25 %, 298 of 400 inverted, 1000 edges in 10 s at 100 Hz; generator 6 restored exactly at unload, fan unchanged.
+- `rp1spi`: the DW_apb_ssi register map confirmed by write and read-back on SPI0 and SPI8; `CTRLR0` resets with SSTE set, which the driver clears; 384 transfers at 1 to 100 MHz with `rxSampleDelay` 0 and 2 complete without failures or timeouts; 10 of 10 reload cycles.
+- `rp1uart`: the PL011 peripheral id reads `0x11`, `0x10`, `0x34`, `0x00`, cell id `0xb105f00d`.
+- `rp1iic`: scans at 100 and 400 kHz take 129 and 60 us per probe, in line with the set rates to about 10 %.
+- `rp1gpio`: GPIO29 carries a 112 Hz square wave that matches the fan's tach at two pulses per revolution.
 - Raspberry Pi 3 Model B (no RP1, device tree boot): the seven modules and both tools build from the same sources; `tools/loadcycle.sh -x` passes 20 of 20 cycles with `rp1` attaching 0 times, `devinfo` unchanged and no kernel message.
 - Banks 1 and 2 of `rp1gpio` end where documented: entries past 5 and 19 read zero without a bus fault, as do entries 28 to 31 of bank 0.
 - Phase 7 on the Pi 5 with wires on the header. `rp1uart`: UART0 loop-back (pin 8 to 10) at 115200 baud, 100 of 100 rounds of 4096 bytes equal, no overruns, receive on interrupts, 409600 bytes within 0.04% of the wire time, 20 of 20 reload cycles. `rp1spi`: SPI0 loop-back (pin 19 to 21), 32 of 32 sizes and modes plus 8 of 8 through mmap, 1 to 50 MHz hold, CS0 and CS1 each fall once per transfer and only when selected, `cs` 4 gives `EINVAL`, 20 of 20 reload cycles. `rp1iic`: one device (an I2C port expander driving a character LCD) found at `0x27` in 100 of 100 scans, written and read back, also at 400 kHz.
 
 ### Known limitations
 - Reading physical address `0x1f0000` through `/dev/mem` hangs the Pi 5 (seen once, while looking for the firmware's device tree); nothing in this repository does that.
-- `rp1spi`: 100 MHz (divider 2) does not hold: each received byte arrives one bit late; the RX sample delay is not set. 50 MHz is the highest rate that works.
-- `rp1iic`: the SCL rate at 100 and 400 kHz is not timed, and a read longer than one byte is not tried.
-- `rp1uart`: the PL011 peripheral id is not read.
+- `rp1spi`: 100 MHz (divider 2) does not hold with the default `rxSampleDelay` of 0: each received byte arrives one bit late. The delay value that fixes it is not measured; 50 MHz is the highest rate shown to work.
+- `rp1iic`: the SCL period is not measured directly (only scan times), and a read longer than one byte is not tried.
 
 ## [0.1.0]
 

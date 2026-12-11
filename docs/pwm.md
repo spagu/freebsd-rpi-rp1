@@ -39,7 +39,7 @@ Trailing-edge mode counts from 0 up to RANGE, then reloads at 0; the output is 1
 
 The PWM circuitry runs from `clk_pwm`, up to 150 MHz; the register interface from `clk_sys` (sections 2.5.5, 3.4.3) **[R]**. Ticks are `ns × rate / 10^9`, rounded to the nearest tick; `channel_get_config` converts back from RANGE and DUTY. The rate is read once at attach and shown as `dev.pwm.N.clock_hz`, with `dev.pwm.N.clock_known` 0 when it is the fallback: 50 MHz for PWM0, 6144000 Hz for PWM1 (the rate `rp1ClockStart` programs). A rate above `UINT32_MAX` is refused with `EINVAL` before the tick product could overflow.
 
-- **PWM0.** `rp1pwm` calls `rp1ClockStart(RP1_CLK_PWM0, 50000000)` at attach: `rp1` writes the mapped generator from the crystal with divider 1 if it is stopped, and counts the user. At detach `rp1ClockDisable` stops it and puts back the words it had **[R]** (`driver/rp1pwm/rp1pwm_clk.c`). Which generator `clk_pwm0` is, is **[U]** ([clocks.md](clocks.md)); until `hw.rp1.clock.pwm0` maps it, `rp1` answers `ENOENT` and `rp1pwm` assumes 50 MHz, the crystal (datasheet 2.5), and says so at attach. Steps 2 and 3 of the board procedure wait for the generator.
+- **PWM0.** `rp1pwm` calls `rp1ClockStart(RP1_CLK_PWM0, 50000000)` at attach: `rp1` starts generator 6 from the crystal with divider 1 and counts the user **[M]**. At detach `rp1ClockDisable` stops it and puts back the words it had (`0x01000000`, 1, 0) **[M]**. The rate is read back as 50000000 Hz and `dev.pwm.0.clock_known` is 1 **[M]**. With `hw.rp1.clock.pwm0=-1` `rp1` answers `ENOENT` and `rp1pwm` assumes 50 MHz without starting a clock **[R]** (`rp1pwm_clk.c`).
 - **PWM1.** `rp1pwm` calls `rp1ClockStart(RP1_CLK_PWM1, 6144000)`: `rp1` programs `clk_pwm1` from the crystal with divider 8 + 0x2355/65536 (the words `rp1fan` always wrote **[M]**) and starts it, or leaves it alone when it already runs with exactly those words. `rp1` allows this only with `hw.rp1.pwm1=1` (otherwise `EPERM`), and never stops this generator, so the fan keeps its clock after every unload. If the generator runs with other words, `rp1ClockStart` returns `EBUSY`; `rp1pwm` keeps it and uses its decoded rate.
 
 ## Pins
@@ -54,7 +54,7 @@ PWM1 is shared with `rp1fan`: its channel 3 drives the fan **[M]**, and `PWM1 + 
 
 ## Board test procedure
 
-Run on the board: steps 1, 4, 5 (without a reboot, see results), 6 and 7 pass; steps 2 and 3 wait for `clk_pwm0`, which runs only once its generator is found ([clocks.md](clocks.md)).
+Run on the board: steps 1 to 7 pass (step 5 without a reboot, see results).
 
 | # | Step | Expected |
 | --- | --- | --- |
@@ -70,8 +70,9 @@ Run on the board: steps 1, 4, 5 (without a reboot, see results), 6 and 7 pass; s
 
 All **[M]**, Pi 5, `rp1fan` running unless said otherwise. No logic analyser: the duty is the share of `gpioctl` reads of the pin that return 1 (400 reads at random phase, about ±2.5 %), and the frequency the edge counter of `rp1gpio` ([gpio.md](gpio.md)).
 
-- **Step 1.** `pwm0: PWM0, clk_pwm 50000000 Hz (assumed)`, `pwmbus0`, `pwmc0.0` to `pwmc0.3`; the fan unchanged.
-- **Steps 2 and 3, PWM0.** `pwm -C` reads the period, duty, enable and inversion back as written, but GPIO12 in function a0 stays at 0: 0 edges in 10 s, 0 of 400 reads high, also inverted. `clk_pwm0` does not run: no generator is mapped, and none of the 17 stopped generators tried made it run ([clocks.md](clocks.md), "Phase 2 on the board").
+- **Step 1.** `pwm0: PWM0, clk_pwm 50000000 Hz`, `pwmbus0`, `pwmc0.0` to `pwmc0.3`; the fan unchanged.
+- **Steps 2 and 3, PWM0** **[M]**. Generator 6 running. `pwm -f /dev/pwm/pwmc0.0 -E -p 1000000 -d 500000` with GPIO12 in a0: 9999 and 10000 rising edges in 10 s (two runs), 200 and 201 of 400 reads high; `pwm -C` reads 1000000/500000 back. At 25 %: 100 of 400 high; with `-I` 298 and 299 of 400 high and `pwm -C` shows inverted:1. At 100 Hz and 25 %: 1000 edges in 10 s. After `kldunload rp1pwm` generator 6 reads `0x01000000`, 1, 0 again and the fan is unchanged.
+- The first edge count after a reconfiguration sometimes read high (11498 and 14676 at 1 kHz, 1395 at 100 Hz) while the next windows read 9999. That fits a counting window stretched to 11.5 to 14.7 s, not extra edges **[U]**; check: time each window with `date +%s`. A run with timing read 10000 in 10 s four times.
 - **Step 4.** `kldunload rp1pwm` succeeds; the fan unchanged.
 - **Step 5, without a reboot.** `kldunload rp1fan` (0.1.0), `kenv hw.rp1.pwm1=1`, `rp1` and `rp1pwm` loaded again, then `rp1fan` built from branch `rp1pwm-client`: `rp1fan: fan on pwmbus1 channel 3`, `dev.pwm.1.clock_hz` 6144003 known, generator 7 still `0x10000840`, 8, `0x23550000` (left alone, the words matched), `pwm -C` on `pwmc1.3`: period 41504 ns, inverted.
 - **Step 6, and the duty on the fan pin GPIO45.** The waveform is inverted, so the pin is high for 1 - speed/255 of the period:

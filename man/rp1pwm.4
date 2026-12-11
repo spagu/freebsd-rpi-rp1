@@ -24,7 +24,7 @@
 .\" OUT OF THE USE OF THIS SOFTWARE, EVEN IF ADVISED OF THE POSSIBILITY OF
 .\" SUCH DAMAGE.
 .\"
-.Dd January 1, 2026
+.Dd December 11, 2026
 .Dt RP1PWM 4 arm64
 .Os
 .Sh NAME
@@ -87,6 +87,7 @@ Clock rate used for the conversion, in Hz.
 .It Va dev.pwm.%d.clock_known
 0 when the rate could not be read and a rate is assumed (PWM0: 50 MHz,
 PWM1: the 6.144 MHz it is started at).
+PWM0 reads 1 with the default clock map.
 .It Va dev.pwm.%d.instance
 The PWM block, 0 or 1.
 .El
@@ -95,12 +96,13 @@ The PWM block, 0 or 1.
 .Xr loader.conf 5 ,
 .Xr pwm 8
 .Sh CAVEATS
-The rate of the PWM0 clock is not known until its clock generator is
-mapped with the
+The driver starts the PWM0 clock, generator 6 of
+.Nm rp1 ,
+from the crystal at 50 MHz and stops it at detach, restoring the
+generator's registers.
+With
 .Va hw.rp1.clock.pwm0
-tunable of
-.Nm rp1 ;
-until then 50 MHz is assumed.
+set to \-1 no clock is started and 50 MHz is assumed.
 Whether a period lasts RANGE or RANGE + 1 ticks has not been measured.
 .Sh BUGS
 Not yet run on hardware.

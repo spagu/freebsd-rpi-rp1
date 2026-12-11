@@ -9,7 +9,7 @@
 | Six instances, ARM PrimeCell PL011 r1p5, 32 x 8 transmit and 32 x 12 receive FIFOs, baud rate from `clk_uart`; five of them reach GPIO bank 0 | **[R]** RP1 datasheet, section 3.2 |
 | Blocks at `0x030000 + n * 0x4000`, vectors 25, 42, 43, 44, 45, 46 | **[R]** RP1 datasheet Table 22, `edk2:Rp1.h:30-35,140,157-161`; in [interrupts.md](interrupts.md) |
 | Registers are 32 bits wide at a 4-byte stride: `uart_bus_probe(dev, 2, 4, ...)`; the class itself forces both values (`uart_pl011_probe`) | **[R]** `sys/dev/uart/uart_dev_pl011.c:191-194,373-383` |
-| The datasheet gives no register table of the UART; the PL011 layout is the one `uart_dev_pl011.c` drives | **[U]**; check: `uart1` attaches and its `UARTPeriphID` reads `0x11` in the low byte (offset `0xfe0`) |
+| The datasheet gives no register table of the UART; the PL011 layout is the one `uart_dev_pl011.c` drives | **[M]**: the peripheral id at `0xfe0` to `0xfec` reads `0x11`, `0x10`, `0x34`, `0x00`, part number `0x011` ("Board results") |
 | `clk_uart` is "typically 48MHz" | **[R]** RP1 datasheet, section 2.5.5; on the board it is 50 MHz, generator 4 **[M]** ([clocks.md](clocks.md)) |
 | The firmware uses no RP1 UART: `RP1_UART*` appear only in `Rp1.h`, and the debug port of `Dbg2.aslc` and `URT0` of the DSDT are the BCM2712's PL011. `uart0` and `ttyu0` on the board are that one | **[R]** `edk2:RPi5/AcpiTables/Dbg2.aslc`, `Dsdt.asl:88-90`; **[M]** [background.md](background.md) |
 
@@ -40,7 +40,7 @@ UART5 has no pins on bank 0.
 
 ## Board test: loop-back
 
-Steps 1 to 6 done, see "Board results"; step 7 (peripheral id) is open. Jumper TX to RX of one instance on the header (UART0: pin 8 to pin 10), pins in the UART function. `rp1fan` stays loaded and untouched; nothing here uses PWM1, `clk_pwm1` or GPIO45.
+Steps 1 to 7 done, see "Board results". Jumper TX to RX of one instance on the header (UART0: pin 8 to pin 10), pins in the UART function. `rp1fan` stays loaded and untouched; nothing here uses PWM1, `clk_pwm1` or GPIO45.
 
 1. `kldload rp1 rp1gpio rp1uart`. Note the new `uartN` lines (`dmesg | grep 'RP1 UART'`); `N` is not the instance number, because `uart0` is the console. Check `ttyu0` is still the console and the fan still runs.
 2. `stty -f /dev/ttyuN.init raw 115200 clocal -echo cs8 -parenb`, then `dd if=/dev/urandom of=/tmp/tx bs=4096 count=1`.
@@ -61,4 +61,4 @@ All **[M]**, Pi 5, `rp1fan` running. The first four items ran without a jumper, 
 - **Loop-back.** GPIO14 and 15 in function 4 (`UART0_TX`, `UART0_RX`), `/dev/ttyu1` at `raw 115200 clocal -echo cs8 -parenb`, 4096 random bytes per round: 100 of 100 rounds equal, none timed out, `dev.uart.1.rx_overruns` 0. Vector 25 counted 34200 interrupts in the 100 rounds (342 per round): receive runs on interrupts.
 - **Baud clock, both directions.** 409600 bytes through the loop-back in 35.57 s against 35.56 s on the wire (0.04%), `dev.uart.1.rclk` 50000000.
 - **Cycles with the loop-back.** 20 of 20 `kldunload rp1uart` / `kldload rp1uart`, one equal round after each; the console stays `ttyu0` and the fan keeps running.
-- The PL011 peripheral id (step 7) is not read.
+- **Step 7, peripheral id.** With `rp1uart` loaded (UART0 as `uart1`), read through `rp1peek` with a range at RP1 offset `0x030fe0`: `0xfe0` to `0xfec` give `0x11`, `0x10`, `0x34`, `0x00`, and the cell id at `0xff0` to `0xffc` gives `0x0d`, `0xf0`, `0x05`, `0xb1` **[M]**. That is the PL011 part number `0x011`, so the layout of `uart_dev_pl011.c` matches. PeriphID2 `0x34` carries revision 3; that revision 3 is r1p5 is **[U]**; check: the PeriphID2 table of the PL011 technical reference manual.

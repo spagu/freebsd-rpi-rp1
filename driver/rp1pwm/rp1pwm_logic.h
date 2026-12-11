@@ -37,8 +37,9 @@
 #define	RP1PWM_PWM0_HZ		50000000u
 
 /*
- * Rate assumed when rp1 cannot give one (clk_pwm0 not mapped): the rate
- * rp1pwm would start it at.  That clk_pwm0 runs at it then is [U].
+ * Rate assumed when rp1 cannot give one (hw.rp1.clock.pwm0=-1 takes the
+ * generator away): the rate rp1pwm would start it at.  That clk_pwm0
+ * runs at it then is [U].
  */
 #define	RP1PWM_FALLBACK_HZ	RP1PWM_PWM0_HZ
 

@@ -93,7 +93,8 @@ rp1ethMacAttach(device_t dev, struct rp1ethState *st)
 	rp1ethMacWrite(res, bottom, top);
 	bus_release_resource(dev, res);
 	st->macWritten = true;
-	device_printf(dev, "MAC address from hw.rp1eth.ether\n");
+	device_printf(dev, "MAC address from hw.rp1eth.ether; SPEC_ADDR was "
+	    "%#x %#x\n", st->macBottom, st->macTop);
 }
 
 /* Mirror of rp1ethMacAttach(): the pair as it was found. */
@@ -109,5 +110,9 @@ rp1ethMacDetach(device_t dev, struct rp1ethState *st)
 	if (res == NULL)
 		return;
 	rp1ethMacWrite(res, st->macBottom, st->macTop);
+	/* Read back, so the board check needs no other tool. */
+	device_printf(dev, "SPEC_ADDR put back: %#x %#x\n",
+	    bus_read_4(res, RP1ETH_MAC_SPEC_BOTTOM),
+	    bus_read_4(res, RP1ETH_MAC_SPEC_TOP));
 	bus_release_resource(dev, res);
 }

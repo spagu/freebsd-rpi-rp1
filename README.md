@@ -20,7 +20,7 @@ All function modules depend on `rp1` (contract `RP1_BUS_VERSION` 3, one version 
 | --- | --- | --- | --- | --- |
 | `rp1` | bus: ACPI `\_SB_.RP1B`, chip id, clocks, interrupts over the shared line, child devices | `acpi` | none (see the design) | [bus-design](docs/bus-design.md), [clocks](docs/clocks.md), [interrupts](docs/interrupts.md) |
 | `rp1gpio` | 54 pins as `gpio(4)`, all writable except the fan pin; edge counting and pin function on bank 0; optional `led(4)` device (`hw.rp1gpio.led.pin`) | `gpiobus` | [rp1gpio(4)](man/rp1gpio.4) | [gpio](docs/gpio.md) |
-| `rp1pwm` | PWM1 with `hw.rp1.pwm1=1` as `pwmbus(4)`; PWM0 attaches but its clock is not running yet | `pwmbus` | [rp1pwm(4)](man/rp1pwm.4) | [pwm](docs/pwm.md) |
+| `rp1pwm` | PWM1 with `hw.rp1.pwm1=1` as `pwmbus(4)`; PWM0 on GPIO 12 to 15 as `pwmbus(4)` | `pwmbus` | [rp1pwm(4)](man/rp1pwm.4) | [pwm](docs/pwm.md) |
 | `rp1eth` | Ethernet through the stock `cgem(4)`; takes the PHY out of reset (GPIO32); refuses on kernels with INVARIANTS | `rp1gpio` | [rp1eth(4)](man/rp1eth.4) | [ethernet](docs/ethernet.md) |
 | `rp1uart` | header UARTs as `uart(4)` PL011 | none | [rp1uart(4)](man/rp1uart.4) | [uart](docs/uart.md) |
 | `rp1iic` | I2C through the unmodified `ig4_iic.c`; cannot coexist with `ig4.ko`; needs the `dev/ichiic` sources on the build host | none | [rp1iic(4)](man/rp1iic.4) | [i2c](docs/i2c.md) |
@@ -60,12 +60,12 @@ Board results, Pi 5 with FreeBSD 15.1 GENERIC and the fan module running (each d
 | 3 | `rp1gpio` | 54 pins, fan pin refused, 100 of 100 read-backs, restore exact, `led(4)` |
 | 4 | `rp1gpio` + `rp1` | 250 of 250 GPIO edges counted, one interrupt each, USB unaffected |
 | 5 | `rp1eth` | 1000BASE-T, DHCP, 100 MiB both ways with equal SHA-256, 20 of 20 cycles with a lease |
-| 6 | `rp1pwm` | PWM1 duty measured on the fan pin; `rp1fan` runs as its client; PWM0 does not run yet |
+| 6 | `rp1pwm` | PWM1 duty measured on the fan pin; `rp1fan` runs as its client; PWM0 at 1 kHz counts 10000 edges in 10 s on GPIO12, duty and inversion as set; `clk_pwm0` is generator 6 |
 | 7 | `rp1uart`, `rp1iic`, `rp1spi` | attach; 20 of 20 cycles of all modules; with wires: UART0 loop-back 100 of 100 at 115200, SPI0 loop-back 1 to 50 MHz in all four modes (100 MHz fails, one bit late), I2C1 device at `0x27` written and read at 100 and 400 kHz |
 
 Boards without RP1: the chip exists only on the Raspberry Pi 5, so on any other board the modules have nothing to drive. On a Raspberry Pi 3 Model B (BCM2837, FreeBSD 15.1 GENERIC, device tree boot, no ACPI devices and no PCI) all seven modules and both tools build from the same sources, `tools/loadcycle.sh -x` passes 20 of 20 cycles, `rp1` attaches 0 of 20 times, `devinfo` stays the same and the kernel prints nothing **[M]**. That is the whole result there: the board's own GPIO, UART, SPI and I2C belong to the base system's drivers for its SoC, not to this repository.
 
-What is not covered is listed under "Known limitations" in [CHANGELOG.md](CHANGELOG.md): SPI at 100 MHz, the timed I2C rate, PWM0, the station address of `rp1eth`.
+What is not covered is listed under "Known limitations" in [CHANGELOG.md](CHANGELOG.md): SPI at 100 MHz, a direct measurement of the I2C clock.
 
 The firmware's register state was read with `tools/rp1peek` (a read-only module, `make -C tools/rp1peek`, then `kldload ./rp1peek.ko; sysctl -n debug.rp1peek.dump; kldunload rp1peek`); what the board settled is marked **[M]**, the rest **[U]**. Each document carries its own board procedure:
 

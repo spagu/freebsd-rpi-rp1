@@ -248,7 +248,7 @@ Phases 3 and 4 on the Pi 5, `rp1fan` running, no wire on the header. All **[M]**
 - **Pads.** `setflags` OUT on pin 30 turns pad `0x1a` into `0x52`: IE on, and the pull-up off, because `gpio(4)` `setflags` sets the pulls from its flags and OUT carries none. Step 6 expected the pulls to stay; that expectation was wrong, not the driver. DRIVE, SCHMITT and SLEWFAST stay.
 - **Restore.** After `kldunload rp1gpio` CTRL, pad, RIO OE and RIO OUT of all pins equal the baseline; the only differences are STATUS words and the input words `0x08`/`0x0c`, as allowed. `/dev/gpioc0` is gone.
 - **LED device on pin 30.** `/dev/led/gpio30` exists; `echo 1` sets the OUT bit, `echo 0` clears it, `f2` reads `000111100001111...` sampled every 50 ms, a 0.4 s period; unloading while it flashes removes the device and the dump equals the baseline.
-- **GPIO29.** Its input bit in `0x08`/`0x0c` changed between reads (0, 1, 0, 1) while nothing wrote it; pad `0x5a` (IE, pull-up). Something on the board drives it **[U]**.
+- **GPIO29.** Its input bit in `0x08`/`0x0c` changed between reads (0, 1, 0, 1) while nothing wrote it; pad `0x5a` (IE, pull-up). Sampled at about 720000 reads per second it is a square wave of 112.0 to 112.5 Hz, constant over 150 s and 60 s, while `hw.rp1fan.rpm` reads 3478 to 3597 **[M]**. At two pulses per revolution 112.2 Hz is 3366 RPM, 3 to 4 % below `rp1fan`'s figure and within its steps of about 3 %, so the pin is the fan's tach line with high confidence; two pulses per revolution is assumed **[U]**. The wave was there with the Ethernet interface without carrier and no USB device attached, so neither drives it **[M]**. In two earlier windows it read constant 1 (10 s and about 28 s) with the fan state not recorded **[U]**; check: sample GPIO29 together with `hw.rp1fan.rpm` while the fan goes from stopped to running, and compare frequency times 30 with the RPM at several speeds.
 - **GPIO32 is the Ethernet PHY reset, active low.** The firmware leaves it undriven with its pad's pull-down on (`0xd6`), which holds the PHY in reset: `cgem` finds no PHY. Driven high through `gpioctl`, the PHY answers at MDIO address 1 ([ethernet.md](ethernet.md)).
 - **Edge counting (phase 4).** On GPIO17 as output, edge detection on its own pad: 100 rising edges for 100 pulses with `edge=1`, 100 for 100 toggles with `edge=3`, 50 for 50 pulses with `edge=2`, none after `edge=0`; `dev.rp1.0.intr.0.count` 250, no strays. The same with `hw.rp1.iack=1`. Also on GPIO12 in the PWM function and on GPIO14 as UART TX, GPIO11 as SPI clock ([uart.md](uart.md), [spi.md](spi.md)): the pad input follows any function.
 
@@ -261,7 +261,7 @@ Phases 3 and 4 on the Pi 5, `rp1fan` running, no wire on the header. All **[M]**
 | RIO `0x08` and `0x0c` (NOSYNC_IN, SYNC_IN, which is which) | both read the same in every dump; a fast input change would tell |
 | GPIO numbering of banks 1 and 2 (28 + entry, 34 + entry) | a write on one pin of each bank seen on the matching header or board net |
 | Pin 44 as power LED, polarity | step 9 with the owner watching |
-| GPIO29 input level | changes between reads with nothing written to it (below); what drives it |
+| GPIO29 as the fan tach line | frequency times 30 against `hw.rp1fan.rpm` at several fan speeds, and with the fan stopped |
 | Fan tach path | read PWM1 + `0x3c` at two fan speeds |
 | Edge counting between two pins | the jumper check in "Interrupts and edge counting"; on one pin it is done |
 | Pulls kept across a function write | read the pad before and after `func` on a pin with a pull |

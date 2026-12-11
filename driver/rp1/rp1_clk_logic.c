@@ -57,6 +57,7 @@ rp1ClkMapDefault(int map[])
 		map[i] = RP1_CLK_GEN_NONE;
 	map[RP1_CLK_PWM1] = RP1_CLK_GEN_PWM1;
 	map[RP1_CLK_UART] = RP1_CLK_GEN_UART;
+	map[RP1_CLK_PWM0] = RP1_CLK_GEN_PWM0;
 }
 
 int

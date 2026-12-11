@@ -8,41 +8,28 @@ RP1 datasheet section 3.6 **[R]** gives only this about the SPI blocks: each is 
 
 **The datasheet prints no register map for the SPI block** (no CTRLR0, BAUDR, SER, SR, ISR, IMR, DR, no FIFO depth); it refers to the IP's own documentation and to a Linux driver, and Linux is not used here. Every register offset, field and reset behaviour in `driver/rp1spi/rp1spi_reg.h` is therefore **[U]**: it is the register map of the DW_apb_ssi IP as published in the IP databook, which this repository does not hold. The board checks below turn the load-bearing ones into **[M]**. No allowed source for the map was found: the FreeBSD 15.1 tree has no DesignWare SSI driver, and its only relative, `sys/dev/spibus/controller/rockchip/rk_spi.c:50-83`, agrees on CTRLR0 `0x00`, CTRLR1 `0x04`, the enable register at `0x08`, SCPH bit 6, SCPOL bit 7 and an even divider, but is a different layout from SER on, so it neither confirms nor refutes the rest. Attach refuses a block whose `SSI_VERSION_ID` reads all ones (clock off, reset, PCIe error) with `ENXIO`.
 
-## Registers used **[U]**
+## Registers used
 
-Offsets from the block's base (`rp1` hands out a 16 KiB slot at memory rid 0).
+Offsets from the block's base (`rp1` hands out a 16 KiB slot at memory rid 0). **[M]** here: measured with the block disabled by writing all ones, then 0, and reading back, every register restored, on SPI0 and SPI8, and by the transfers below. The datasheet prints no map, and the FreeBSD 15.1 tree has no DesignWare SSI driver **[R]**.
 
 | Offset | Register | Use |
 | --- | --- | --- |
-| `0x00` | CTRLR0 | DFS (3:0) and DFS_32 (20:16) frame size - 1 = 7; SCPH (6) = CPHA; SCPOL (7) = CPOL; TMOD (9:8) = 0 transmit and receive; SSTE (24) = 0 |
-| `0x08` | SSIENR | 0 while programming, 1 for a transfer |
-| `0x10` | SER | bit n selects chip select n |
-| `0x14` | BAUDR | even divider, 2 to 65534 |
-| `0x18`, `0x1c` | TXFTLR, RXFTLR | transmit: interrupt at or below; receive: interrupt above |
-| `0x20`, `0x24` | TXFLR, RXFLR | FIFO levels |
-| `0x28` | SR | BUSY (0) |
-| `0x2c`, `0x30` | IMR, ISR | TXE 0, TXO 1, RXU 2, RXO 3, RXF 4 |
-| `0x48` | ICR | read clears the interrupts |
-| `0x5c` | SSI_VERSION_ID | reads `0x3430322a` ("402*") |
-| `0x60` | DR | data window |
-| `0xf0` | RX_SAMPLE_DLY | delay in `clk_sys` cycles from the sampling edge to the MISO sample, bits 7:0; written while the block is disabled, 0 on quiesce |
+| `0x00` | CTRLR0 | DFS_32 (20:16) frame size - 1 = 7; SCPH (6) = CPHA; SCPOL (7) = CPOL; TMOD (9:8) = 0 transmit and receive; SSTE (24) = 0. Writable bits 15:6, 20:16 and 24; bits 3:0 read 0 **[M]**. Reset value `0x01070000`: SSTE is set after reset and the driver clears it **[M]** |
+| `0x04` | CTRLR1 | 16 bits **[M]**; not used |
+| `0x08` | SSIENR | 0 while programming, 1 for a transfer **[M]**. While it is 1, writes to CTRLR0, BAUDR and RX_SAMPLE_DLY are ignored **[M]** |
+| `0x10` | SER | bit n selects chip select n: 4 bits on SPI0, 2 on SPI8 **[M]** |
+| `0x14` | BAUDR | 16 bits, bit 0 reads 0: even dividers 2 to 65534 **[M]** |
+| `0x18`, `0x1c` | TXFTLR, RXFTLR | transmit: interrupt at or below; receive: interrupt above **[U]**. A value at or above the FIFO depth is ignored **[M]**, which the depth probe relies on |
+| `0x20`, `0x24` | TXFLR, RXFLR | FIFO levels. TXFLR counts writes to DR while no chip is selected, and disabling the block empties it **[M]** |
+| `0x28` | SR | `0x6` (TFNF, TFE) when idle, `0x2` with frames queued **[M]**; BUSY (0) **[U]** |
+| `0x2c`, `0x30` | IMR, ISR | IMR has 6 bits **[M]**; TXE 0, TXO 1, RXU 2, RXO 3, RXF 4 **[U]** |
+| `0x48` | ICR | read clears the interrupts **[U]** |
+| `0x5c` | SSI_VERSION_ID | reads `0x3430322a` ("402*") **[M]** |
+| `0x60` to `0xec` | DR | data window; every offset in it feeds the same FIFO **[M]** |
+| `0xf0` | RX_SAMPLE_DLY | bits 7:0, delay in `clk_sys` cycles from the sampling edge to the MISO sample; `0x100` and bit 16 read back 0 **[M]**. Set from `rxSampleDelay` at the start of each transfer (read as 5 during one) and back to 0 at its end **[M]** |
 
-Checks: `SSI_VERSION_ID` is read at attach and a mismatch is printed (`dmesg`); a wrong map shows there first. The loop-back test below proves CTRLR0, BAUDR, SER and DR together. No allowed source prints the DW_apb_ssi register map: the FreeBSD 15.1 tree has no DesignWare SSI driver **[R]**, and the IP databook is not public. The offset and width of RX_SAMPLE_DLY are **[U]**; check: a write and read-back of `0xf0` with the block disabled (all ones reads back as `0xff`) and the 100 MHz loop-back passing with a non-zero delay.
+Checks: `SSI_VERSION_ID` is read at attach and a mismatch is printed (`dmesg`); a wrong map shows there first. The bits marked **[U]** are the ones a write and read-back cannot show; check: the loop-back and interrupt steps below exercise them together.
 
-## Design
-
-- Class `spi`, one `rp1spi` per `spi` child of `rp1` (`RP1_IVAR_UNIT` says which block). SPI4 and SPI7 refuse to attach with a message (`ENXIO`).
-- One child `spibus` (`sys/dev/spibus/spibus.c:275`, `DRIVER_MODULE(spibus, spi, ...)`); `spigen(4)` attaches to it by hint and gives `/dev/spigen*`.
-- `spibus_transfer` (`sys/dev/spibus/spibus_if.m`): the transfer is one stream of 8-bit frames, `tx_cmd` then `tx_data`; the received frames fill `rx_cmd` then `rx_data`. tx and rx sizes must be equal (`EINVAL` otherwise), as `spigen` and the other controllers assume. A NULL rx buffer drops the frames, a NULL tx buffer sends zeros.
-- Chip select, mode and maximum clock come from `spibus_get_cs`, `spibus_get_mode`, `spibus_get_clock`. A clock of 0 means 1 MHz. The divider is the smallest even value of at least 2 that does not exceed the request (`rp1spiDivider`); a request below clk / 65534 gives `EINVAL`.
-- Refused with an errno: `SPIBUS_CS_HIGH` (the controller's `ss_n` is active low; a high-active chip needs a GPIO as chip select, not done here) gives `EINVAL`; `SPI_FLAG_KEEP_CS` gives `EOPNOTSUPP` (disabling the block drops `ss_n`). The chip-select delay ivar is not used.
-- Input clock: `rp1ClockRate(RP1_CLK_SYS)`; while rp1 cannot say (`ENOENT`, `ENXIO`, [clocks.md](clocks.md)) the datasheet's typical 200 MHz **[R]** is used, with an attach message and `dev.spi.N.clkFallback=1`. On the board **[U]**: compare the clock on a scope or with the loop-back at a high rate against `clkHz`.
-- FIFO depth is probed at attach: the first value written to TXFTLR that does not read back as written. A result outside 2 to 256 gives 8 and the module continues at that size. **[U]**: shown at attach and in `dev.spi.N.fifoDepth`; the IP databook value for RP1 is not in the repository.
-- FIFO accounting (`rp1spiTxBudget`): every frame sent comes back, so at most `depth` frames are in the two FIFOs together and the receive FIFO cannot overflow.
-- One transfer at a time: `sc->busy` under a mutex, the next caller sleeps; a caller that passes `SPI_FLAG_NO_SLEEP` (it may be an ithread) gets `EBUSY` instead. Detach waits for the running transfer and refuses new ones.
-- Interrupt: RP1 vector of the block (rid 0, shareable; [interrupts.md](interrupts.md)), ithread handler. Transmit interrupt at half the FIFO while frames wait, receive interrupt above `min(depth / 2, frames out) - 1` so the last frames always announce themselves, overflow and underflow end the transfer with `EIO`. When `bus_setup_intr` or the allocation fails, or the caller passes `SPI_FLAG_NO_SLEEP`, the transfer polls the FIFOs instead (`dev.spi.N.polled`). C1 for RP1 interrupts is **[U]** ([interrupts.md](interrupts.md)): without it a transfer takes the 10 ms slice below.
-- Safety net: while waiting for the interrupt the FIFOs are also served every `hz / 100` ticks, so a missed interrupt, or a receive threshold the block ignores while enabled **[U]**, costs at most 10 ms per slice, not the transfer.
-- Timeout: twice the line time plus 100 ms; `ETIMEDOUT`, the block is stopped and the next transfer starts clean.
 - Frames are 8 bits. With SCPH = 0 (modes 0 and 2) the IP can toggle `ss_n` between frames; SSTE = 0 asks for it to stay low **[U]**. Check: a logic-level view of `ss_n` during a multi-byte transfer in mode 0; if it toggles, the 8-bit frame must become a wider frame (DFS_32 up to 32 bits) in a later change. Separately, a transfer longer than the FIFO depth can let the transmit FIFO run empty between refills (at 25 MHz and depth 8 the FIFO lasts about 2.6 us, less than an interrupt's latency), and the IP may then raise `ss_n` mid-transfer **[U]**. Check: a logic-level view of `ss_n` during a transfer of 64 bytes or more, interrupt and polled.
 
 ## Start and stop
@@ -67,7 +54,7 @@ Detach after a failed attach is safe: each stop step checks whether its start st
 
 `dev.spi.N.`: `unit`, `fifoDepth`, `clkHz`, `clkFallback`, `rxSampleDelay`, `polled`, `transfers`, `failures`, `timeouts`.
 
-`dev.spi.N.rxSampleDelay` (also a loader tunable of the same name) sets how many `clk_sys` cycles (5 ns at 200 MHz) after its own sampling edge the controller samples MISO, through RX_SAMPLE_DLY. Values 0 to 255, more gives `EINVAL`; default 0, no delay; a change applies from the next transfer **[R]** (`rp1spiRxDelay` in `rp1spi_logic.c`, `rp1spi_xfer.c`). Which value makes 100 MHz hold is **[U]**; check: step 3 at 100 MHz with the delay stepped from 0 to 6, then 1 to 50 MHz again with the chosen value.
+`dev.spi.N.rxSampleDelay` (also a loader tunable of the same name) sets how many `clk_sys` cycles (5 ns at 200 MHz) after its own sampling edge the controller samples MISO, through RX_SAMPLE_DLY, written at the start of each transfer. Values 0 to 255; a larger value gives `EINVAL` from `sysctl`, and as a tunable it is refused with a console message and stays 0; the tunable applies per instance **[M]**. Default 0, no delay; a change applies from the next transfer. Which value makes 100 MHz hold is **[U]**; check: step 3 at 100 MHz with the delay stepped from 0 to 6 in modes 0 and 3, then 1 to 50 MHz again with the chosen value (needs the MOSI to MISO wire).
 
 ## Board test: loop-back
 
@@ -92,8 +79,8 @@ All **[M]**, Pi 5, `rp1fan` running. The first five items ran without a jumper (
 - **Interrupts.** Vector 19 counts one interrupt per transfer; `polled` 0, `timeouts` 0, `failures` 0.
 - **Cycles.** 20 of 20 load and unload cycles of all seven modules together, fan running.
 - **Step 2, loop-back.** Sizes 1, 7, 8, 9, 32, 33, 255 and 4096 bytes in modes 0 to 3 at 1 MHz: 32 of 32 identical. Through `SPIGENIOC_TRANSFER_MMAPPED` (command length 0) in mode 0: 8 of 8.
-- **Step 3, rates.** 16 transfers of 4096 bytes per rate, modes 0 and 3: 1, 10, 25, 33.3 and 50 MHz all 16 of 16. At 100 MHz (divider 2) 0 of 16, with `failures` 0: every received byte is the sent one shifted right by one bit, its top bit the low bit of the byte before (sent `c9`, received `64`). The controller samples MISO one clock early at that rate; an RX sample delay (DW_apb_ssi `RX_SAMPLE_DLY`, offset not confirmed **[U]**) would be the fix. The highest rate that holds is 50 MHz.
+- **Step 3, rates.** 16 transfers of 4096 bytes per rate, modes 0 and 3: 1, 10, 25, 33.3 and 50 MHz all 16 of 16. At 100 MHz (divider 2) 0 of 16, with `failures` 0: every received byte is the sent one shifted right by one bit, its top bit the low bit of the byte before (sent `c9`, received `64`). The controller samples MISO one clock early at that rate; an RX sample delay is the fix to try; the highest rate that holds without one is 50 MHz. With `rxSampleDelay` 0 and 2 and no wire fitted, 16 transfers of 4096 bytes per rate and mode (modes 0 and 3) at 1, 10, 25, 33.3, 50 and 100 MHz all completed with `failures` 0 and `timeouts` 0; whether a delay restores the data at 100 MHz is **[U]** (needs the wire). One batch of 16 at 1 MHz in mode 3 took 9.37 s instead of 0.52 s without a failure or timeout; nine repeats took 0.52 s each, cause unknown **[U]**; check: repeat with `dev.spi.0` counters and the interrupt count read around each batch.
 - **Step 4, interrupt.** `polled` 0 and 4096 bytes at 1 MHz in 32.8 ms (32.78 ms on the wire, so the 200 MHz `clk_sys` assumption holds at divider 200); `timeouts` 0.
 - **Step 5, chip selects** (edge counter, falling edges): five 64-byte transfers on CS0 move GPIO8 by 5 and GPIO7 by 0; five on CS1 move GPIO7 by 5 and GPIO8 by 0. Four 4096-byte transfers on CS1 in mode 3 at 10 MHz move GPIO7 by 4: CS stays low across the transfer in mode 3. Mode 0 over a long transfer (the SSTE question above) is not watched.
-- **Step 6, cycles with the loop-back.** 20 of 20 `kldunload spigen; kldunload rp1spi; kldload` cycles with one 4096-byte transfer each, then step 2 again 32 of 32; fan running.
+- **Step 6, cycles with the loop-back.** 20 of 20 `kldunload spigen; kldunload rp1spi; kldload` cycles with one 4096-byte transfer each, then step 2 again 32 of 32; fan running. With `rxSampleDelay` 2 and one 100 MHz transfer each: 10 of 10 cycles.
 - **Step 7, refusal.** A `spigen` child hinted at `cs` 4 on SPI0 attaches as `/dev/spigen0.4`; its transfer returns `EINVAL`.

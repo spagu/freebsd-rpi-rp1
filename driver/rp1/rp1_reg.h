@@ -53,7 +53,10 @@
  * CTRL at 0x14 + 0x10 * g, DIV_INT at +4, DIV_FRAC at +8; clk_pwm1 is
  * g = 7 (CTRL 0x84).  clk_uart is g = 4, 50 MHz from the crystal [M]:
  * a header UART at 9600 baud sends 9600 bytes in 9.99 s with rclk 50 MHz
- * and in 9.59 s with 48 MHz.  28 generators end at 0x1c4 [U].
+ * and in 9.59 s with 48 MHz.  clk_pwm0 is g = 6 [M]: started from the
+ * crystal it clocks PWM0 (1 kHz asked, 10000 edges on GPIO12 in 10 s);
+ * g = 8 and 9 started the same way give none.  28 generators end at
+ * 0x1c4 [U].
  */
 #define	RP1_CLOCKS_OFF		0x018000
 #define	RP1_CLK_GEN_FIRST	0x14
@@ -64,6 +67,7 @@
 #define	RP1_CLK_GEN_DIV_FRAC(g)	(RP1_CLK_GEN_CTRL(g) + 8)
 #define	RP1_CLK_GEN_PWM1	7	/* [M]; rp1fan's unless hw.rp1.pwm1=1 */
 #define	RP1_CLK_GEN_UART	4	/* [M], baud rate timed on the board */
+#define	RP1_CLK_GEN_PWM0	6	/* [M], PWM0 output counted on GPIO12 */
 #define	RP1_CLK_CTRL_ENABLE	0x00000800u	/* bit 11 [M] */
 /* Set by the chip on every enabled generator, never written [M]. */
 #define	RP1_CLK_CTRL_RUNNING	0x10000000u	/* bit 28, meaning [U] */

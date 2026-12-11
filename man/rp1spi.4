@@ -99,7 +99,6 @@ The registers a transfer needs work on the board; the rest are unverified.
 At 100 MHz (divider 2) every received byte arrives one bit late: the
 receive sample delay is 0 by default.
 .Va dev.spi.N.rxSampleDelay
-sets it; its register offset and the value that makes 100 MHz hold have
-not been checked on the board.
+sets it; the value that makes 100 MHz hold has not been measured.
 The highest rate that holds in a loop-back without it is 50 MHz.
 .El

@@ -103,9 +103,9 @@
 
 /*
  * Clock ids for rp1ClockRate(), rp1ClockEnable(), rp1ClockDisable().
- * Which clock generator each id is: clk_pwm1 is [M] (rp1fan); the
- * others are [U] and unmapped until the board's generator dump settles
- * them (docs/clocks.md), and the functions return ENOENT for them.
+ * Which clock generator each id is: clk_pwm1 (7), clk_uart (4) and
+ * clk_pwm0 (6) are [M]; clk_sys is [U] and unmapped (docs/clocks.md),
+ * and the functions return ENOENT for it.
  */
 #define	RP1_CLK_SYS		0	/* I2C, SPI, register interfaces */
 #define	RP1_CLK_UART		1	/* UART baud clock */
