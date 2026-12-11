@@ -85,6 +85,17 @@ Source marks used everywhere: **[M]** measured, **[R]** read in a named file, **
 
 `rp1fan` (repository `rpi5-fan`) runs the Pi 5 fan from one RP1 PWM channel and maps its registers itself. A branch there, `rp1pwm-client`, makes it a client of `rp1pwm` (needs `rp1`, `rp1pwm`, `hw.rp1.pwm1=1`); it passes the board test of phase 6 and is unmerged, waiting for the owner's decision.
 
+## Install from the freebsd-rpi package repository
+
+The modules of this repository are also built as the package `freebsd-rpi-rp1-kmod` in the signed pkg repository of [freebsd-rpi](https://github.com/spagu/freebsd-rpi), for `FreeBSD:15:aarch64` (`kmods_<minor>` per FreeBSD minor release). On a freebsd-rpi image the repository is already configured; update the drivers, and only them, with:
+
+```sh
+freebsd-rpi-update -n    # dry run
+freebsd-rpi-update       # upgrade, kldxref, names loaded modules that need a reload
+```
+
+On another system, copy `freebsd-rpi.conf` and the public key from the freebsd-rpi repository (`files/pkg/`, `files/keys/`; see docs/BUILD.md there), then `pkg install freebsd-rpi-rp1-kmod`. The package kernel must match the release the modules were built for.
+
 ## Licence
 
 BSD-2-Clause, see [LICENSE](LICENSE).
