@@ -17,6 +17,7 @@ help:
 	@echo "make install     modules to KMODDIR, man pages to MANDIR (root)"
 	@echo "make load        load rp1, then MODS; show the log (root)"
 	@echo "make unload      unload MODS in reverse, then rp1; the fan runs on"
+	@echo "make cycle       20 load/unload cycles, machine left as found (root); CYCLEFLAGS=-x without RP1"
 	@echo "make status      dev.rp1 sysctls and the RP1 devices (FreeBSD)"
 	@echo "make clean       remove build output"
 
@@ -55,10 +56,13 @@ status:
 	sysctl dev.rp1
 	devinfo -v | grep -E 'rp1|gpio|pwm|cgem|uart|iic|spi'
 
+cycle:
+	sh tools/loadcycle.sh $(CYCLEFLAGS) driver
+
 clean:
 	cd tests && $(MAKE) clean
 	-cd driver && $(MAKE) clean
 	-cd tools/rp1peek && $(MAKE) clean
 	-cd tools/spilb && $(MAKE) clean
 
-.PHONY: help test coverage buildcheck modules install load unload status clean
+.PHONY: help test coverage buildcheck modules install load unload status cycle clean

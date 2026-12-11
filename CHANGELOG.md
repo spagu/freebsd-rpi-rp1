@@ -7,13 +7,15 @@ All notable changes to this project will be documented in this file.
 ### Added
 - `rp1eth`: loader tunable `hw.rp1eth.ether` sets `cgem0`'s MAC address (the Pi 5 firmware hands over none); strictly parsed, zero and multicast refused, the address registers as found put back at detach. Not yet run on the board.
 - `rp1spi`: sysctl and loader tunable `dev.spi.N.rxSampleDelay` (DW_apb_ssi RX_SAMPLE_DLY, 0 to 255 `clk_sys` cycles, default 0) for the one-bit receive shift at 100 MHz. The register offset is unverified and no value has been tried on the board.
-- `tools/spilb`: SPI loop-back tool for spigen(4) (MOSI wired to MISO), with argument checks and a host-tested logic file. The ioctl part has not been compiled on FreeBSD yet.
+- `tools/spilb`: SPI loop-back tool for spigen(4) (MOSI wired to MISO), with argument checks and a host-tested logic file. It builds on FreeBSD 15.1; a transfer through it has not run on the board yet.
+- `tools/loadcycle.sh` and `make cycle`: load and unload all seven modules a number of times and check that the machine is left as found (every step succeeds, no module left, `devinfo` unchanged, no panic, fault or error line); `-x` also fails when `rp1` attaches, for boards without the chip.
 
 ### Changed
 - `rp1`: `rp1ClockStart` counts users for every clock except `clk_pwm1`; the last `rp1ClockDisable` (or detach) stops a generator it started and restores its previous words. `rp1pwm` starts `clk_pwm0` from the crystal at 50 MHz instead of only enabling it; the generator stays unmapped until measured. Not yet run on the board.
 - `tools/buildcheck.sh`: each module is compiled with only the `*_if.h` headers listed in its `SRCS`, and with `FDT` defined as in GENERIC, so a missing interface header is caught on the host; `--headers` lists them; `tests/test_buildcheck.sh` covers the `SRCS` parser.
 
 ### Tested
+- Raspberry Pi 3 Model B (no RP1, device tree boot): the seven modules and both tools build from the same sources; `tools/loadcycle.sh -x` passes 20 of 20 cycles with `rp1` attaching 0 times, `devinfo` unchanged and no kernel message.
 - Banks 1 and 2 of `rp1gpio` end where documented: entries past 5 and 19 read zero without a bus fault, as do entries 28 to 31 of bank 0.
 - Phase 7 on the Pi 5 with wires on the header. `rp1uart`: UART0 loop-back (pin 8 to 10) at 115200 baud, 100 of 100 rounds of 4096 bytes equal, no overruns, receive on interrupts, 409600 bytes within 0.04% of the wire time, 20 of 20 reload cycles. `rp1spi`: SPI0 loop-back (pin 19 to 21), 32 of 32 sizes and modes plus 8 of 8 through mmap, 1 to 50 MHz hold, CS0 and CS1 each fall once per transfer and only when selected, `cs` 4 gives `EINVAL`, 20 of 20 reload cycles. `rp1iic`: one device (an I2C port expander driving a character LCD) found at `0x27` in 100 of 100 scans, written and read back, also at 400 kHz.
 

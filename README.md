@@ -47,6 +47,7 @@ Loading changes nothing in the fan's PWM channel; after any unload the fan keeps
 | `make test` | a C compiler | host tests of the 11 `driver/*/*_logic.c` files, `tools/rp1peek`, `tools/spilb` and the `SRCS` parser of `tools/buildcheck.sh` |
 | `make coverage` | a C compiler, gcov | the same, fails below 98% of lines in a file (now 100%) |
 | `make buildcheck` | clang or Docker, FreeBSD 15.1 sources in `FBSD_SRC` | syntax check of the 38 kernel files against the 15.1 headers, each module with only the `*_if.h` headers of its own `SRCS` |
+| `make cycle` | FreeBSD, root, built modules | `tools/loadcycle.sh`: 20 load and unload cycles of all seven modules; passes when every step succeeds, no module stays loaded, `devinfo` is as before and the kernel printed no panic, fault or error line. `make cycle CYCLEFLAGS=-x` on a board without RP1 also fails if `rp1` attaches |
 
 ## Status
 
@@ -61,6 +62,8 @@ Board results, Pi 5 with FreeBSD 15.1 GENERIC and the fan module running (each d
 | 5 | `rp1eth` | 1000BASE-T, DHCP, 100 MiB both ways with equal SHA-256, 20 of 20 cycles with a lease |
 | 6 | `rp1pwm` | PWM1 duty measured on the fan pin; `rp1fan` runs as its client; PWM0 does not run yet |
 | 7 | `rp1uart`, `rp1iic`, `rp1spi` | attach; 20 of 20 cycles of all modules; with wires: UART0 loop-back 100 of 100 at 115200, SPI0 loop-back 1 to 50 MHz in all four modes (100 MHz fails, one bit late), I2C1 device at `0x27` written and read at 100 and 400 kHz |
+
+Boards without RP1: the chip exists only on the Raspberry Pi 5, so on any other board the modules have nothing to drive. On a Raspberry Pi 3 Model B (BCM2837, FreeBSD 15.1 GENERIC, device tree boot, no ACPI devices and no PCI) all seven modules and both tools build from the same sources, `tools/loadcycle.sh -x` passes 20 of 20 cycles, `rp1` attaches 0 of 20 times, `devinfo` stays the same and the kernel prints nothing **[M]**. That is the whole result there: the board's own GPIO, UART, SPI and I2C belong to the base system's drivers for its SoC, not to this repository.
 
 What is not covered is listed under "Known limitations" in [CHANGELOG.md](CHANGELOG.md): SPI at 100 MHz, the timed I2C rate, PWM0, the station address of `rp1eth`.
 
