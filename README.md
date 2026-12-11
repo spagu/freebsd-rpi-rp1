@@ -44,10 +44,14 @@ Loading changes nothing in the fan's PWM channel; after any unload the fan keeps
 
 | Command | Needs | Does |
 | --- | --- | --- |
-| `make test` | a C compiler | host tests of the 11 `driver/*/*_logic.c` files, `tools/rp1peek`, `tools/spilb`, the `SRCS` parser of `tools/buildcheck.sh` and `tools/loadcycle.sh` against stubbed commands (`tests/test_loadcycle.sh`) |
+| `make test` | a C compiler | host tests of the 11 `driver/*/*_logic.c` files, `tools/rp1peek`, `tools/spilb`, the `SRCS` parser of `tools/buildcheck.sh` and `tools/loadcycle.sh`, `tools/ledcheck.sh`, `tools/spisweep.sh`, `tools/iiccheck.sh` and `tools/ethcheck.sh` against stubbed commands (`tests/test_<script>.sh`) |
 | `make coverage` | a C compiler, gcov | the same, fails below 98% of lines in a file (now 100%) |
 | `make buildcheck` | clang or Docker, FreeBSD 15.1 sources in `FBSD_SRC` | syntax check of the 38 kernel files against the 15.1 headers, each module with only the `*_if.h` headers of its own `SRCS` |
 | `make cycle` | FreeBSD, root, built modules | `tools/loadcycle.sh`: 20 load and unload cycles of all seven modules; passes when every step succeeds, no module stays loaded, `devinfo` is as before and the kernel printed no panic, fault or error line. `make cycle CYCLEFLAGS=-x` on a board without RP1 also fails if `rp1` attaches. Only the seven modules of this repository are counted, by whole name; kernel lines are compared as saved text, so a wrapped message buffer does not hide them |
+| `sh tools/ledcheck.sh [-p pin] [driver-dir]` | FreeBSD, root, built modules, nothing of `rp1` loaded | named `led(4)` devices of `rp1gpio` on pin 30: `pwr` and `act`, `invert` 0 and 1, the refusals, unload while flashing, pin back as found ([gpio](docs/gpio.md)). Not yet run on a board |
+| `sh tools/spisweep.sh` | FreeBSD, root, `rp1spi` and `spigen` loaded, MOSI wired to MISO | `dev.spi.0.rxSampleDelay` 0 to 6 at 100 MHz in modes 0 and 3 through `tools/spilb`, the lowest passing value, then 1 to 50 MHz with it; the delay is put back at exit ([spi](docs/spi.md)). Not yet run on a board |
+| `sh tools/iiccheck.sh -a addr [driver-dir]` | FreeBSD, root, a device on I2C1 | scan, register reads, a timed long read and the interrupt count at 100 and 400 kHz; pins and modules put back ([i2c](docs/i2c.md)). Not yet run on a board |
+| `sh tools/ethcheck.sh [-e mac] [-m] [driver-dir]` | FreeBSD, root, a cable in the Ethernet port | `cgem0`, PHY, link, MAC address, interrupt count and reload cycles; runs no DHCP client, leaves the default route alone and refuses when the login or the default route is on `cgem0` ([ethernet](docs/ethernet.md)). Not yet run on a board |
 
 ## Status
 

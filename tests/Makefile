@@ -134,6 +134,10 @@ test: $(TESTS)
 	for l in $(LOGIC); do ./test_$$l || exit 1; done
 	sh test_buildcheck.sh
 	sh test_loadcycle.sh
+	sh test_ledcheck.sh
+	sh test_spisweep.sh
+	sh test_iiccheck.sh
+	sh test_ethcheck.sh
 
 coverage: test
 	for l in $(LOGIC); do sh coverage.sh test_$$l $$l || exit 1; done
