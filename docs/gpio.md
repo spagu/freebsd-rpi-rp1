@@ -267,6 +267,6 @@ Phases 3 and 4 on the Pi 5, `rp1fan` running, no wire on the header. All **[M]**
 | RIO `0x08` and `0x0c` (NOSYNC_IN, SYNC_IN, which is which) | both read the same in every dump; a fast input change would tell |
 | GPIO numbering of banks 1 and 2 (28 + entry, 34 + entry) | a write on one pin of each bank seen on the matching header or board net |
 | Pin 44 as power LED, polarity | step 9 with the owner watching |
-| Pulses per revolution on the tach line (GPIO29) | two fits the measured ratio of 0.95 to 0.97; the fan's datasheet |
+| Pulses per revolution on the tach line (GPIO29) | two fits the measured ratio of 0.95 to 0.97. The Active Cooler's product brief gives a tachometer and a maximum of 8000 RPM +/- 15 % but no pulse count, and names no fan part **[R]** (Pi documentation, "Raspberry Pi Active Cooler" product brief, Specification); check: count the tach edges against a mark on the rotor seen under a strobe or a camera |
 | Fan tach path | read PWM1 + `0x3c` at two fan speeds |
 | Edge counting between two pins | the jumper check in "Interrupts and edge counting"; on one pin it is done |
