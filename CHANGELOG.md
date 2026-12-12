@@ -4,6 +4,10 @@ All notable changes to this project will be documented in this file.
 
 ## [Unreleased]
 
+### Tested
+- `rp1gpio` named LEDs on the Pi 5, pin 30, with `tools/ledcheck.sh`: 47 of 47 checks. `/dev/led/pwr` and `/dev/led/act` switch and flash the pin; with `invert` 1 the pin reads 1 before any write and follows the inverse of the written state; pins 45 and 54, `invert` 2 and a pin an earlier LED has are refused with their console lines and the module loads; unloading while the LED flashes removes the device; level and `gpioctl` line of the pin end as at the start (#1).
+- The 0.2.0 tree on the Pi 5: seven modules build without a warning; `tools/loadcycle.sh` passes 20 of 20 cycles, `devinfo` unchanged, no kernel message; `rp1fan` stays loaded with its mode unchanged.
+
 ## [0.2.0]
 
 PWM0 works, clock guards, the MAC address for `cgem0`, named LEDs in `rp1gpio` and scripts for the board procedures. The named LEDs and the four new board scripts have passed the host tests and the syntax check only; they have not run on a board.
