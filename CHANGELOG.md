@@ -5,7 +5,7 @@ All notable changes to this project will be documented in this file.
 ## [Unreleased]
 
 ### Tested
-- `rp1gpio` banks 1 and 2 on the Pi 5: the word at `+0x104` of bank 1 stays 2 with the fan stopped and turning, so it is an enable and not a status; every other word from `+0x100` to `+0x124` of the three banks reads 0; `+0x128` holds `iob0`, `iob1`, `iob2`. Where `PCIE_INTE` and `PCIE_INTS` of banks 1 and 2 sit is not settled.
+- `rp1gpio` bank 1 on the Pi 5: the raw interrupt word, `PCIE_INTE` and `PCIE_INTS` sit at bank 0's offsets (`+0x100`, `+0x11c`, `+0x124`). An edge on GPIO30 with its enable bit set shows in `PCIE_INTS` and raises RP1 vector 1 in the status word; delivery to FreeBSD was not tried, and bank 2 was not measured. The word at `+0x104` of bank 1 is an enable and not a status; `+0x128` holds `iob0`, `iob1`, `iob2`.
 - `rp1gpio` named LEDs on the Pi 5, pin 30, with `tools/ledcheck.sh`: 47 of 47 checks. `/dev/led/pwr` and `/dev/led/act` switch and flash the pin; with `invert` 1 the pin reads 1 before any write and follows the inverse of the written state; pins 45 and 54, `invert` 2 and a pin an earlier LED has are refused with their console lines and the module loads; unloading while the LED flashes removes the device; level and `gpioctl` line of the pin end as at the start (#1).
 - The 0.2.0 tree on the Pi 5: seven modules build without a warning; `tools/loadcycle.sh` passes 20 of 20 cycles, `devinfo` unchanged, no kernel message; `rp1fan` stays loaded with its mode unchanged.
 
