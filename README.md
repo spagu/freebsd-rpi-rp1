@@ -1,3 +1,5 @@
+> **This repository has moved.** The code is now in [`drivers/rp1` of spagu/freebsd-rpi-drivers](https://github.com/spagu/freebsd-rpi-drivers/tree/main/drivers/rp1). New work and releases happen there; this repository stays for its history.
+
 <h1 align="center">freebsd-rpi-rp1</h1>
 
 <p align="center">FreeBSD 15.1 loadable modules for the RP1 I/O chip of the Raspberry Pi 5: GPIO, Ethernet, PWM, UARTs, I2C, SPI. <b>Release 0.2.0, host-tested and run on a Pi 5: GPIO, edge interrupts, Ethernet at 1000 Mbit/s and PWM1 pass their board tests; UART, I2C and SPI pass their loop-back and device tests on the header (SPI up to 50 MHz); PWM0 runs from `clk_pwm0`, generator 6. New in 0.2.0 and not yet run on a board: the named LEDs `pwr` and `act` of `rp1gpio` and the board scripts in `tools/`.</b></p>
